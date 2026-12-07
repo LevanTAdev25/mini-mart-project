@@ -10,8 +10,13 @@ const app = express();
 app.use(helmet(), cors(), express.json(), morgan('dev'));
 
 const swaggerSpec = swaggerJsdoc({
-    definition: { openapi: '3.0.0', info: { title: 'Mini Mart API', version: '1.0.0' } },
-    apis: ['./src/modules/**/*.routes.js'],
+    definition: {
+        openapi: '3.0.0',
+        info: { title: 'Mini Mart API', version: '1.0.0' },
+        security: [{ bearerAuth: [] }],
+    },
+    failOnErrors: true,
+    apis: [__dirname.replaceAll('\\', '/') + '/config/openapi.yaml'],
 });
 app.get('/', (req, res) => res.redirect('/api-docs/'));
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));

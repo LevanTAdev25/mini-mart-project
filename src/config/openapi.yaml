@@ -1,0 +1,262 @@
+paths:
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, minLength: 1, maxLength: 50, example: your_username }
+                password: { type: string, minLength: 1, format: password, example: your_password }
+      responses:
+        '200':
+          description: Sign-in succeeded. Use accessToken for authenticated calls. The refresh token has no refresh endpoint in this version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken, refreshToken, user]
+                properties:
+                  accessToken: { type: string }
+                  refreshToken: { type: string }
+                  user:
+                    type: object
+                    required: [id, role]
+                    properties:
+                      id: { $ref: '#/components/schemas/PositiveInteger' }
+                      role: { type: string, enum: [ADMIN, MANAGER, CASHIER] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/products:
+    get:
+      tags: [Products]
+      summary: List active products and selling units
+      responses:
+        '200':
+          description: Product array
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Product' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/inventory/import:
+    post:
+      tags: [Inventory]
+      summary: Import an inventory batch
+      description: Requires ADMIN or MANAGER. Quantity is expressed in the product's base unit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, batchCode, importPrice, qty]
+              properties:
+                productId: { $ref: '#/components/schemas/PositiveInteger' }
+                batchCode: { type: string, minLength: 1, maxLength: 50, example: LO-001 }
+                importPrice: { $ref: '#/components/schemas/Amount' }
+                qty: { $ref: '#/components/schemas/PositiveInteger' }
+                mfgDate: { type: string, format: date, nullable: true }
+                expDate: { type: string, format: date, nullable: true }
+            example: { productId: 1, batchCode: LO-001, importPrice: 8000, qty: 10 }
+      responses:
+        '201':
+          description: Batch imported
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [batchId]
+                properties:
+                  batchId: { $ref: '#/components/schemas/PositiveInteger' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/shifts/open:
+    post:
+      tags: [Shifts]
+      summary: Open a cashier shift
+      description: Requires CASHIER or MANAGER. Each account may have one open shift.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [openingCash]
+              properties:
+                openingCash: { $ref: '#/components/schemas/Amount' }
+            example: { openingCash: 100000 }
+      responses:
+        '201':
+          description: Shift opened
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shiftId]
+                properties:
+                  shiftId: { $ref: '#/components/schemas/PositiveInteger' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/pos/checkout:
+    post:
+      tags: [POS]
+      summary: Complete a sale
+      description: Requires CASHIER or MANAGER and an open shift owned by the authenticated user. Use a selling unit ID from GET /api/products.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Reuse the key when retrying the same checkout with the same account and body. Completed responses may be cached for 24 hours.
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shiftId, items, payments]
+              properties:
+                shiftId: { $ref: '#/components/schemas/PositiveInteger' }
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [unit_id, qty]
+                    properties:
+                      unit_id: { $ref: '#/components/schemas/PositiveInteger' }
+                      qty: { $ref: '#/components/schemas/PositiveInteger' }
+                payments:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [method, amount]
+                    properties:
+                      method: { type: string, enum: [CASH, BANK, MIXED] }
+                      amount: { $ref: '#/components/schemas/Amount' }
+            example:
+              shiftId: 1
+              items: [{ unit_id: 3, qty: 2 }]
+              payments: [{ method: CASH, amount: 20000 }]
+      responses:
+        '201':
+          description: Sale completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orderId, orderCode, total]
+                properties:
+                  orderId: { type: string, example: '1' }
+                  orderCode: { type: string, example: ORD1796600000000 }
+                  total: { type: number, example: 20000 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/shifts/close:
+    post:
+      tags: [Shifts]
+      summary: Close a cashier shift
+      description: Requires CASHIER or MANAGER. Expected cash includes opening cash and payments with method CASH. Include a note when actual cash differs.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shiftId, actualCash]
+              properties:
+                shiftId: { $ref: '#/components/schemas/PositiveInteger' }
+                actualCash: { $ref: '#/components/schemas/Amount' }
+                note: { type: string }
+            example: { shiftId: 1, actualCash: 120000 }
+      responses:
+        '200':
+          description: Shift closed or pending approval when the variance is nonzero
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [expected, actual, variance]
+                properties:
+                  expected: { type: number, example: 120000 }
+                  actual: { type: number, example: 120000 }
+                  variance: { type: number, example: 0 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    PositiveInteger:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 2147483647
+    Amount:
+      type: number
+      minimum: 0
+      maximum: 10000000000000
+      exclusiveMaximum: true
+    Product:
+      type: object
+      required: [id, sku, name, base_unit, units]
+      properties:
+        id: { $ref: '#/components/schemas/PositiveInteger' }
+        sku: { type: string, example: NUOC500 }
+        name: { type: string, example: Bottled water }
+        base_unit: { type: string, example: bottle }
+        units:
+          type: array
+          items: { $ref: '#/components/schemas/ProductUnit' }
+    ProductUnit:
+      type: object
+      required: [id, unit_name, conversion_rate, barcode, price]
+      properties:
+        id: { $ref: '#/components/schemas/PositiveInteger' }
+        unit_name: { type: string, example: bottle }
+        conversion_rate: { type: integer, example: 1 }
+        barcode: { type: string, nullable: true, example: '8931234567890' }
+        price: { type: string, example: '10000.00' }
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+  responses:
+    BadRequest:
+      description: Invalid request data or operation state
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Invalid credentials or missing, invalid, or expired access token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: The authenticated role lacks permission
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: An open shift already exists or there is insufficient stock
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
