@@ -22,6 +22,7 @@ app.get('/', (req, res) => res.redirect('/api-docs/'));
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 app.use('/api/auth', require('./modules/auth/auth.routes'));
+app.use('/api/users', require('./modules/users/user.routes'));
 app.use('/api/products', require('./modules/products/product.routes'));
 app.use('/api/inventory', require('./modules/inventory/inventory.routes'));
 app.use('/api/pos', require('./modules/pos/pos.routes'));

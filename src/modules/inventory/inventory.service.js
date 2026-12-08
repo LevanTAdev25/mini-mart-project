@@ -8,9 +8,13 @@ async function importBatch({ productId, batchCode, importPrice, mfgDate, expDate
         const b = await client.query(
             `INSERT INTO inventory_batches
         (batch_code, product_id, import_price, manufacturing_date, expiry_date, initial_qty, remaining_qty)
-       VALUES ($1,$2,$3,$4,$5,$6,$6) RETURNING id`,
+       SELECT $1,id,$3,$4,$5,$6,$6 FROM products WHERE id=$2 AND is_active=TRUE
+       RETURNING id`,
             [batchCode, productId, importPrice.toFixed(2), mfgDate, expDate, qty]
         );
+        if (b.rowCount === 0) {
+            throw Object.assign(new Error('Active product not found'), { status: 404 });
+        }
         const batchId = b.rows[0].id;
         await client.query(
             `INSERT INTO stock_movements

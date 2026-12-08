@@ -1,6 +1,15 @@
 // src/modules/shifts/shift.service.js
 const pool = require('../../config/db');
-const { toNum } = require('../../utils/money');
+const { fromCents, maxCents, toCents, toMoney } = require('../../utils/money');
+
+async function getCurrentShift(cashierId) {
+    const { rows: [shift] } = await pool.query(
+        `SELECT id AS "shiftId", opening_cash AS "openingCash", opened_at AS "openedAt"
+         FROM shifts WHERE cashier_id=$1 AND status='OPEN'`,
+        [cashierId]
+    );
+    return shift ? { ...shift, openingCash: Number(shift.openingCash) } : null;
+}
 
 async function openShift(cashierId, openingCash) {
     try {
@@ -42,8 +51,15 @@ async function closeShift({ shiftId, cashierId, actualCash, note }) {
             [shiftId]
         );
 
-        const expected = toNum(shift.opening_cash) + toNum(rev.rows[0].cash_revenue);
-        const variance = toNum(actualCash) - expected;
+        const expectedCents = toCents(shift.opening_cash) + toCents(rev.rows[0].cash_revenue);
+        const actualCents = toCents(actualCash);
+        const varianceCents = actualCents - expectedCents;
+        if (expectedCents > maxCents || Math.abs(varianceCents) > maxCents) {
+            throw Object.assign(new Error('Shift cash is out of range'), { status: 409 });
+        }
+        const expected = fromCents(expectedCents);
+        const actual = fromCents(actualCents);
+        const variance = fromCents(varianceCents);
 
         if (variance !== 0 && !note) {
             const err = new Error('Lệch két phải có ghi chú giải trình');
@@ -55,16 +71,16 @@ async function closeShift({ shiftId, cashierId, actualCash, note }) {
             `UPDATE shifts SET actual_cash=$1, expected_cash=$2, variance=$3,
         note=$4, status=$5, closed_at=NOW() WHERE id=$6`,
             [
-                actualCash.toFixed(2),
-                expected.toFixed(2),
-                variance.toFixed(2),
+                toMoney(actual),
+                toMoney(expected),
+                toMoney(variance),
                 note || null,
                 variance === 0 ? 'CLOSED' : 'PENDING_APPROVAL',
                 shiftId,
             ]
         );
         await client.query('COMMIT');
-        return { expected, actual: toNum(actualCash), variance };
+        return { expected, actual, variance };
     } catch (e) {
         await client.query('ROLLBACK');
         throw e;
@@ -72,4 +88,4 @@ async function closeShift({ shiftId, cashierId, actualCash, note }) {
         client.release();
     }
 }
-module.exports = { openShift, closeShift };
+module.exports = { openShift, getCurrentShift, closeShift };

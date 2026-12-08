@@ -2,9 +2,10 @@ const router = require('express').Router();
 const { z } = require('zod');
 const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/rbac');
-const { openShift, closeShift } = require('./shift.service');
+const { openShift, getCurrentShift, closeShift } = require('./shift.service');
+const { maxAmount } = require('../../utils/money');
 
-const cash = z.number().min(0).lt(1e13);
+const cash = z.number().min(0).max(maxAmount);
 const opening = z.object({ openingCash: cash });
 const closing = z.object({
     shiftId: z.number().int().min(1).max(2147483647),
@@ -13,6 +14,10 @@ const closing = z.object({
 });
 
 router.use(auth, authorize('CASHIER', 'MANAGER'));
+
+router.get('/current', async (req, res) => {
+    res.json(await getCurrentShift(req.user.id));
+});
 
 router.post('/open', async (req, res) => {
     const input = opening.safeParse(req.body);

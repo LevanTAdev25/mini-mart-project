@@ -19,8 +19,11 @@ Các yêu cầu `POST` gửi JSON với `Content-Type: application/json`. Các A
 | Phương thức và đường dẫn | Quyền | Thành công |
 | --- | --- | --- |
 | `POST /api/auth/login` | Công khai | `200` |
+| `POST /api/users` | `ADMIN` | `201` |
 | `GET /api/products` | Có access token hợp lệ | `200` |
+| `POST /api/products` | `ADMIN`, `MANAGER` | `201` |
 | `POST /api/inventory/import` | `ADMIN`, `MANAGER` | `201` |
+| `GET /api/shifts/current` | `CASHIER`, `MANAGER` | `200` |
 | `POST /api/shifts/open` | `CASHIER`, `MANAGER` | `201` |
 | `POST /api/pos/checkout` | `CASHIER`, `MANAGER` | `201` |
 | `POST /api/shifts/close` | `CASHIER`, `MANAGER` | `200` |
@@ -47,6 +50,29 @@ Phản hồi `200`
 ```
 
 Lưu `accessToken` trong vùng lưu trữ bảo mật của app nếu cần duy trì phiên khi mở lại app. Dùng `user.role` để hiển thị chức năng tương ứng. Access token có thời hạn mặc định 15 phút và refresh token mặc định 7 ngày, có thể thay đổi ở backend. Phiên bản hiện tại chưa có API làm mới token. Khi API yêu cầu xác thực trả `401`, đưa người dùng về màn hình đăng nhập.
+
+### Cấp tài khoản nhân viên
+
+`POST /api/users`
+
+```json
+{
+  "username": "thu_ngan_01",
+  "password": "<mat-khau-do-quan-tri-vien-dat>",
+  "fullName": "Nguyễn Văn An",
+  "role": "CASHIER"
+}
+```
+
+`username` dài tối đa 50 ký tự. Mật khẩu dài ít nhất 8 ký tự và tối đa 72 byte UTF-8. `fullName` là tùy chọn, dài tối đa 100 ký tự. Chọn `CASHIER` hoặc `MANAGER`. Nếu bỏ qua `role`, API dùng `CASHIER`.
+
+Phản hồi `201`
+
+```json
+{ "id": 2, "username": "thu_ngan_01", "fullName": "Nguyễn Văn An", "role": "CASHIER" }
+```
+
+Tên đăng nhập đã tồn tại trả `409`. Tài khoản mới dùng `POST /api/auth/login` để đăng nhập.
 
 ### Lấy danh sách sản phẩm
 
@@ -77,7 +103,25 @@ Phản hồi `200`
 - `id` ở cấp sản phẩm là `productId` dùng để nhập hàng.
 - `units[].id` là `unit_id` dùng khi bán. `conversion_rate` là số đơn vị cơ sở trong một đơn vị bán. Ví dụ một lốc gồm sáu chai có hệ số `6`.
 - `price` là chuỗi thập phân. `barcode` có thể là `null` và `units` có thể là `[]`.
-- Nếu danh sách là `[]`, cần chuẩn bị sản phẩm và đơn vị bán trong PostgreSQL. Hiện chưa có API tạo sản phẩm hoặc đơn vị bán.
+- Nếu danh sách là `[]`, dùng tài khoản `ADMIN` hoặc `MANAGER` để tạo sản phẩm đầu tiên.
+
+### Tạo sản phẩm và đơn vị bán
+
+`POST /api/products`
+
+```json
+{
+  "sku": "NUOC500",
+  "name": "Nước suối 500 ml",
+  "base_unit": "chai",
+  "units": [
+    { "unit_name": "chai", "conversion_rate": 1, "barcode": "8931234567890", "price": 10000 },
+    { "unit_name": "lốc", "conversion_rate": 6, "price": 55000 }
+  ]
+}
+```
+
+Gửi ít nhất một đơn vị bán. Giá nhập vào là số JSON từ `0` đến `9999999999999.99`. Có thể bỏ qua `barcode` hoặc gửi `null`. API trả `409` nếu SKU hoặc mã vạch bị trùng. Phản hồi `201` là đối tượng sản phẩm có cùng cấu trúc với từng phần tử của `GET /api/products`.
 
 ### Nhập lô hàng
 
@@ -94,7 +138,7 @@ Phản hồi `200`
 }
 ```
 
-`productId` và `qty` là số nguyên dương. `qty` tính theo `base_unit`. `batchCode` dài từ 1 đến 50 ký tự sau khi bỏ khoảng trắng đầu cuối. `importPrice` là số JSON từ `0` đến dưới `10^13`. Có thể bỏ qua hoặc gửi `null` cho `mfgDate` và `expDate`. Nếu có cả hai, dùng `YYYY-MM-DD` và ngày sản xuất phải trước hoặc bằng ngày hết hạn.
+`productId` và `qty` là số nguyên dương. `qty` tính theo `base_unit`. `batchCode` dài từ 1 đến 50 ký tự sau khi bỏ khoảng trắng đầu cuối. `importPrice` là số JSON từ `0` đến `9999999999999.99`. Có thể bỏ qua hoặc gửi `null` cho `mfgDate` và `expDate`. Nếu có cả hai, dùng `YYYY-MM-DD` và ngày sản xuất phải trước hoặc bằng ngày hết hạn.
 
 Phản hồi `201`
 
@@ -110,13 +154,23 @@ Phản hồi `201`
 { "openingCash": 100000 }
 ```
 
-`openingCash` là số JSON từ `0` đến dưới `10^13`. Mỗi tài khoản có thể có một ca đang mở. Nếu gọi lại khi còn ca mở, API trả `409`. App cần lưu `shiftId` theo tài khoản để dùng khi thanh toán và đóng ca. Hiện chưa có API lấy lại ca đang mở.
+`openingCash` là số JSON từ `0` đến `9999999999999.99`. Mỗi tài khoản có thể có một ca đang mở. Nếu gọi lại khi còn ca mở, API trả `409`. Dùng `shiftId` để thanh toán và đóng ca.
 
 Phản hồi `201`
 
 ```json
 { "shiftId": 1 }
 ```
+
+### Lấy lại ca đang mở
+
+`GET /api/shifts/current` trả ca đang mở của tài khoản đang đăng nhập. App có thể gọi khi khởi động lại hoặc sau khi mở ca nhận `409`.
+
+```json
+{ "shiftId": 1, "openingCash": 100000, "openedAt": "2026-12-08T02:00:00.000Z" }
+```
+
+Phản hồi là `200` với body `null` nếu tài khoản chưa có ca mở.
 
 ### Thanh toán
 
@@ -131,19 +185,19 @@ Phản hồi `201`
 ```
 
 - `shiftId` phải thuộc ca đang mở của tài khoản gọi API. Hai mảng `items` và `payments` phải có ít nhất một phần tử.
-- `unit_id` và `qty` là số nguyên dương. `qty` tính theo đơn vị bán đã chọn. Gộp các dòng có cùng `unit_id` trước khi gửi.
-- `method` nhận `CASH`, `BANK` hoặc `MIXED`. `amount` là số JSON từ `0` đến dưới `10^13`. App cần kiểm tra tổng `payments[].amount` khớp tổng giỏ hàng. Backend lấy giá bán từ danh mục, tính `total` và hiện chưa đối chiếu tổng khoản thanh toán với `total`.
+- `unit_id` và `qty` là số nguyên dương. `qty` tính theo đơn vị bán đã chọn. Các đơn vị bán thuộc cùng sản phẩm dùng chung tồn kho.
+- `method` nhận `CASH`, `BANK` hoặc `MIXED`. `amount` là số JSON từ `0` đến `9999999999999.99`. Backend lấy giá bán từ danh mục rồi đối chiếu tổng các khoản thanh toán theo hai chữ số thập phân. Nếu tiền thanh toán thiếu hoặc thừa, API trả `400`.
 - Backend tự chọn lô còn bán được theo hạn dùng gần nhất trước, sau đó mới đến lô không có hạn dùng.
 
 Phản hồi `201`
 
 ```json
-{ "orderId": "1", "orderCode": "ORD1796600000000", "total": 20000 }
+{ "orderId": "1", "orderCode": "ORD539e1c9b9cb4d15dbe7bde04", "total": 20000 }
 ```
 
 `orderId` là chuỗi, còn `total` là số. App nên dùng `total` trả về để hiển thị kết quả bán hàng.
 
-Gửi header `Idempotency-Key` với một UUID mới cho mỗi giao dịch. Nếu phải gửi lại cùng giao dịch, dùng cùng tài khoản, payload và key. Backend lưu phản hồi thành công theo key và tài khoản trong 24 giờ khi Redis ghi thành công. App nên khóa nút thanh toán lúc yêu cầu đang chạy. Cơ chế hiện tại có thể xử lý hai yêu cầu đồng thời nếu cả hai đến trước khi phản hồi được lưu, nên tránh tự gửi lại song song hoặc dùng key mới khi chưa biết kết quả.
+Gửi header `Idempotency-Key` với một UUID mới cho mỗi giao dịch. Khi gửi lại, giữ nguyên tài khoản, payload và key. Backend lưu key cùng đơn trong PostgreSQL. Các yêu cầu đồng thời có cùng key và payload trả về cùng đơn hàng. Dùng lại key với payload khác trả `409`. Bỏ qua header sẽ khiến mỗi yêu cầu được xử lý như một giao dịch mới.
 
 ### Đóng ca
 
@@ -153,7 +207,7 @@ Gửi header `Idempotency-Key` với một UUID mới cho mỗi giao dịch. N�
 { "shiftId": 1, "actualCash": 120000 }
 ```
 
-`actualCash` là số tiền kiểm đếm thực tế từ `0` đến dưới `10^13`. Backend tính `expected` bằng tiền mở ca cộng tổng khoản thanh toán có `method: CASH`. `BANK` và `MIXED` không được tính vào tiền mặt của ca. Khi cần ghi nhận đơn có cả tiền mặt và chuyển khoản, gửi hai dòng `CASH` và `BANK` với số tiền tương ứng.
+`actualCash` là số tiền kiểm đếm thực tế từ `0` đến `9999999999999.99`. Backend tính `expected` bằng tiền mở ca cộng tổng khoản thanh toán có `method: CASH`. `BANK` và `MIXED` không được tính vào tiền mặt của ca. Khi cần ghi nhận đơn có cả tiền mặt và chuyển khoản, gửi hai dòng `CASH` và `BANK` với số tiền tương ứng.
 
 Phản hồi `200`
 
@@ -169,16 +223,17 @@ Lỗi từ các API trên thường có JSON dạng `{ "message": "..." }`. Dùn
 
 | Mã | Tình huống | Cách xử lý trên app |
 | --- | --- | --- |
-| `400` | Body sai định dạng, ca không hợp lệ, đơn vị bán không tồn tại hoặc đóng ca lệch tiền thiếu `note` | Giữ dữ liệu đã nhập và hiển thị trường hoặc điều kiện cần sửa. |
+| `400` | Body sai định dạng, ca không hợp lệ, đơn vị bán không tồn tại, thanh toán sai tổng hoặc đóng ca lệch tiền thiếu `note` | Giữ dữ liệu đã nhập và hiển thị trường hoặc điều kiện cần sửa. |
 | `401` | Sai thông tin đăng nhập hoặc access token thiếu, sai, hết hạn | Báo lỗi trên form đăng nhập hoặc yêu cầu đăng nhập lại khi phiên hết hạn. |
 | `403` | Tài khoản thiếu quyền | Báo không có quyền và kiểm tra lại `user.role`. |
-| `409` | Đã có ca đang mở hoặc không đủ tồn kho khi thanh toán | Dùng ca đã mở, hoặc yêu cầu người dùng điều chỉnh giỏ hàng. |
+| `404` | Sản phẩm nhập kho không tồn tại hoặc đã ngừng hoạt động | Tải lại danh mục và chọn sản phẩm đang hoạt động. |
+| `409` | Trùng tên đăng nhập, SKU hoặc mã vạch, ca đang mở, thiếu tồn kho, key đã dùng cho giỏ khác hoặc tiền ca vượt giới hạn | Đọc `message` để xử lý theo thao tác. |
 | `500` | Lỗi backend hoặc cơ sở dữ liệu | Hiển thị lỗi chung. Với thanh toán, giữ key và dữ liệu giao dịch để xử lý khi kết quả chưa rõ. |
 
 ## Luồng kiểm thử từ đăng nhập đến đóng ca
 
 1. Đăng nhập bằng tài khoản `MANAGER` và lưu `accessToken`.
-2. Lấy danh sách sản phẩm. Chọn một sản phẩm có đơn vị bán giá `10000.00` và hệ số `1`, hoặc điều chỉnh số tiền và số lượng theo dữ liệu thật.
+2. Lấy danh sách sản phẩm. Nếu danh mục trống, tạo sản phẩm mẫu. Chọn một đơn vị bán giá `10000.00` và hệ số `1`, hoặc điều chỉnh số tiền và số lượng theo dữ liệu thật.
 3. Nhập 10 đơn vị cơ sở với `productId` của sản phẩm. Khi thử theo ngày khác, chọn hạn dùng còn hiệu lực hoặc bỏ `expDate`.
 4. Mở ca với `openingCash` là `100000`. Lưu `shiftId` trả về.
 5. Bán 2 đơn vị với `unit_id` đã chọn và thanh toán `20000` bằng `CASH`. Kiểm tra `total` và lưu `orderId`. Sau khi đã nhận phản hồi, gửi lại cùng key để kiểm tra API trả lại cùng `orderId`.

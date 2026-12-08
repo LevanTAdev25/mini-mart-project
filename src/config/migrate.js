@@ -108,6 +108,13 @@ CREATE TABLE IF NOT EXISTS orders (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+ALTER TABLE orders
+  ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128),
+  ADD COLUMN IF NOT EXISTS checkout_fingerprint TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS orders_cashier_idempotency_key
+  ON orders(cashier_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS order_items (
   id BIGSERIAL PRIMARY KEY,
   order_id BIGINT REFERENCES orders(id) ON DELETE CASCADE,
@@ -126,6 +133,9 @@ CREATE TABLE IF NOT EXISTS payments (
   amount NUMERIC(15,2) NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS orders_shift_id ON orders(shift_id);
+CREATE INDEX IF NOT EXISTS payments_order_id ON payments(order_id);
 `;
 
 (async () => {

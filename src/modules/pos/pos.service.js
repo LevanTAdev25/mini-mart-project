@@ -1,128 +1,131 @@
+const { createHash, randomBytes } = require('node:crypto');
 const pool = require('../../config/db');
 const { allocateFEFO } = require('../../utils/fefo');
+const { fromCents, maxCents, toCents, toMoney } = require('../../utils/money');
 
 async function checkout({ cashierId, shiftId, items, payments, idempotencyKey }) {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
 
-        // 1) Khóa shift đang mở của chính thu ngân
-        const shiftQ = await client.query(
+        let fingerprint = null;
+        if (idempotencyKey) {
+            fingerprint = createHash('sha256')
+                .update(JSON.stringify({ shiftId, items, payments }))
+                .digest('hex');
+
+            // Check for a completed sale after any concurrent request with this key commits.
+            await client.query('SELECT pg_advisory_xact_lock($1::int, hashtext($2))', [cashierId, idempotencyKey]);
+            const { rows: [order] } = await client.query(
+                `SELECT id, order_code, total, checkout_fingerprint
+                 FROM orders WHERE cashier_id=$1 AND idempotency_key=$2`,
+                [cashierId, idempotencyKey]
+            );
+            if (order) {
+                if (order.checkout_fingerprint !== fingerprint) {
+                    throw Object.assign(new Error('Idempotency-Key was used with different checkout data'), { status: 409 });
+                }
+                await client.query('COMMIT');
+                return { orderId: order.id, orderCode: order.order_code, total: Number(order.total) };
+            }
+        }
+
+        const shift = await client.query(
             `SELECT id FROM shifts WHERE id=$1 AND cashier_id=$2 AND status='OPEN' FOR UPDATE`,
             [shiftId, cashierId]
         );
-        if (shiftQ.rowCount === 0) {
-            const err = new Error('Shift not open or not yours');
-            err.status = 400;
-            throw err;
+        if (shift.rowCount === 0) {
+            throw Object.assign(new Error('Shift not open or not yours'), { status: 400 });
         }
 
-        // 2) Lấy thông tin product_units + product (giá, hệ số quy đổi)
-        const unitIds = items.map((i) => i.unit_id);
-        const unitsQ = await client.query(
-            `SELECT pu.id AS unit_id, pu.product_id, pu.conversion_rate, pu.price
-         FROM product_units pu WHERE pu.id = ANY($1)`,
-            [unitIds]
+        const { rows: units } = await client.query(
+            `SELECT u.id, u.product_id, u.conversion_rate, u.price
+             FROM product_units u JOIN products p ON p.id=u.product_id
+             WHERE u.id = ANY($1::int[]) AND p.is_active=TRUE`,
+            [items.map((item) => item.unit_id)]
         );
-        const unitMap = new Map(unitsQ.rows.map((r) => [r.unit_id, r]));
-
-        // 3) Với từng item: khóa các lô theo FEFO rồi phân bổ
-        const orderItems = [];
-        const stockUpdates = []; // {batchId, take, before, after}
-        let subtotal = 0;
-
-        for (const item of items) {
+        const unitMap = new Map(units.map((unit) => [unit.id, unit]));
+        let totalCents = 0;
+        const lines = items.map((item) => {
             const unit = unitMap.get(item.unit_id);
             if (!unit) {
-                const err = new Error(`Unit ${item.unit_id} not found`);
-                err.status = 400;
-                throw err;
+                throw Object.assign(new Error(`Unit ${item.unit_id} not found`), { status: 400 });
             }
             const baseQty = item.qty * unit.conversion_rate;
-            const lineTotal = Number(unit.price) * item.qty;
-            subtotal += lineTotal;
-
-            // Khóa lô (pessimistic lock) – sắp theo expiry_date
-            const batchesQ = await client.query(
-                `SELECT id, remaining_qty, import_price, expiry_date
-           FROM inventory_batches
-          WHERE product_id=$1
-            AND remaining_qty > 0
-            AND status='ACTIVE'
-            AND (expiry_date IS NULL OR expiry_date > NOW())
-          ORDER BY expiry_date ASC NULLS LAST, id ASC
-          FOR UPDATE`,
-                [unit.product_id]
-            );
-            const { allocations } = allocateFEFO(batchesQ.rows, baseQty);
-
-            for (const a of allocations) {
-                stockUpdates.push({
-                    batchId: a.batch_id,
-                    take: a.take,
-                    before: null, // điền sau khi đọc
-                    after: null,
-                });
+            if (baseQty < 1 || baseQty > 2147483647) {
+                throw Object.assign(new Error('Quantity in base units is out of range'), { status: 400 });
             }
+            const lineCents = toCents(unit.price) * item.qty;
+            totalCents += lineCents;
+            if (totalCents > maxCents) {
+                throw Object.assign(new Error('Checkout total is out of range'), { status: 400 });
+            }
+            return { unit, qty: item.qty, baseQty, lineCents };
+        });
 
-            orderItems.push({
-                product_id: unit.product_id,
-                unit_id: unit.unit_id,
-                qty: item.qty,
-                unit_price: unit.price,
-                base_qty: baseQty,
-                line_total: lineTotal,
-                allocations,
-            });
+        const paymentCents = payments.reduce((sum, payment) => sum + toCents(payment.amount), 0);
+        if (paymentCents !== totalCents) {
+            throw Object.assign(new Error('Payment total must match checkout total'), { status: 400 });
         }
 
-        // 4) Áp dụng cập nhật tồn + ghi stock_movements
-        for (const item of orderItems) {
-            for (const a of item.allocations) {
-                const upd = await client.query(
-                    `UPDATE inventory_batches
-              SET remaining_qty = remaining_qty - $1
-            WHERE id=$2
-            RETURNING remaining_qty + $1 AS before_qty, remaining_qty AS after_qty`,
-                    [a.take, a.batch_id]
-                );
-                const { before_qty, after_qty } = upd.rows[0];
-                await client.query(
-                    `INSERT INTO stock_movements
-             (product_id, batch_id, type, qty_change, before_qty, after_qty,
-              reference_type, created_by)
-           VALUES ($1,$2,'SALE',$3,$4,$5,'ORDER',$6)`,
-                    [item.product_id, a.batch_id, -a.take, before_qty, after_qty, cashierId]
-                );
-            }
-        }
-
-        // 5) Tính total (tạm thời = subtotal; phần voucher/points làm ở GĐ3)
-        const discountTotal = 0;
-        const total = subtotal - discountTotal;
-
-        // 6) Tạo order + order_items
-        const orderCode = 'ORD' + Date.now();
-        const orderQ = await client.query(
-            `INSERT INTO orders(order_code, cashier_id, shift_id, subtotal, discount_total, total)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-            [orderCode, cashierId, shiftId, subtotal.toFixed(2), discountTotal.toFixed(2), total.toFixed(2)]
+        // Acquire locks in the same order across checkouts, regardless of cart order.
+        const { rows: batches } = await client.query(
+            `SELECT id, product_id, remaining_qty, import_price, expiry_date
+             FROM inventory_batches
+             WHERE product_id = ANY($1::int[])
+               AND remaining_qty > 0 AND status='ACTIVE'
+               AND (expiry_date IS NULL OR expiry_date > CURRENT_DATE)
+             ORDER BY product_id, expiry_date ASC NULLS LAST, id
+             FOR UPDATE`,
+            [lines.map(({ unit }) => unit.product_id)]
         );
-        const orderId = orderQ.rows[0].id;
+        const batchesByProduct = new Map();
+        for (const batch of batches) {
+            if (!batchesByProduct.has(batch.product_id)) batchesByProduct.set(batch.product_id, []);
+            batchesByProduct.get(batch.product_id).push(batch);
+        }
+        const batchesById = new Map(batches.map((batch) => [batch.id, batch]));
+        const movements = [];
+        for (const { unit, baseQty } of lines) {
+            const { allocations } = allocateFEFO(batchesByProduct.get(unit.product_id) || [], baseQty);
+            for (const { batch_id, take } of allocations) {
+                const batch = batchesById.get(batch_id);
+                const before = batch.remaining_qty;
+                batch.remaining_qty -= take;
+                movements.push({ batch, take, before, after: batch.remaining_qty });
+            }
+        }
 
-        for (const it of orderItems) {
+        const total = fromCents(totalCents);
+        const orderCode = 'ORD' + randomBytes(12).toString('hex');
+        const { rows: [{ id: orderId }] } = await client.query(
+            `INSERT INTO orders(order_code, cashier_id, shift_id, subtotal, total, idempotency_key, checkout_fingerprint)
+             VALUES ($1,$2,$3,$4,$4,$5,$6) RETURNING id`,
+            [orderCode, cashierId, shiftId, toMoney(total), idempotencyKey, fingerprint]
+        );
+
+        for (const { unit, qty, baseQty, lineCents } of lines) {
             await client.query(
                 `INSERT INTO order_items(order_id, product_id, unit_id, qty, unit_price, base_qty, line_total)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-                [orderId, it.product_id, it.unit_id, it.qty, it.unit_price, it.base_qty, it.line_total.toFixed(2)]
+                 VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+                [orderId, unit.product_id, unit.id, qty, unit.price, baseQty, toMoney(fromCents(lineCents))]
             );
         }
 
-        // 7) Payments
-        for (const p of payments) {
+        for (const { batch, take, before, after } of movements) {
+            await client.query('UPDATE inventory_batches SET remaining_qty=$1 WHERE id=$2', [after, batch.id]);
             await client.query(
-                `INSERT INTO payments(order_id, method, amount) VALUES ($1,$2,$3)`,
-                [orderId, p.method, p.amount.toFixed(2)]
+                `INSERT INTO stock_movements
+                 (product_id, batch_id, type, qty_change, before_qty, after_qty, reference_type, reference_id, created_by)
+                 VALUES ($1,$2,'SALE',$3,$4,$5,'ORDER',$6,$7)`,
+                [batch.product_id, batch.id, -take, before, after, orderId, cashierId]
+            );
+        }
+
+        for (const { method, amount } of payments) {
+            await client.query(
+                'INSERT INTO payments(order_id, method, amount) VALUES ($1,$2,$3)',
+                [orderId, method, toMoney(amount)]
             );
         }
 
