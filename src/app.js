@@ -27,6 +27,7 @@ app.use('/api/products', require('./modules/products/product.routes'));
 app.use('/api/inventory', require('./modules/inventory/inventory.routes'));
 app.use('/api/pos', require('./modules/pos/pos.routes'));
 app.use('/api/shifts', require('./modules/shift/shift.routes'));
+app.use('/api/reports', require('./modules/reports/report.routes'));
 
 app.use(errorHandler);
 module.exports = app;

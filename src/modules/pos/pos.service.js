@@ -116,9 +116,9 @@ async function checkout({ cashierId, shiftId, items, payments, idempotencyKey })
             await client.query('UPDATE inventory_batches SET remaining_qty=$1 WHERE id=$2', [after, batch.id]);
             await client.query(
                 `INSERT INTO stock_movements
-                 (product_id, batch_id, type, qty_change, before_qty, after_qty, reference_type, reference_id, created_by)
-                 VALUES ($1,$2,'SALE',$3,$4,$5,'ORDER',$6,$7)`,
-                [batch.product_id, batch.id, -take, before, after, orderId, cashierId]
+                 (product_id, batch_id, type, qty_change, before_qty, after_qty, reference_type, reference_id, created_by, unit_cost)
+                 VALUES ($1,$2,'SALE',$3,$4,$5,'ORDER',$6,$7,$8)`,
+                [batch.product_id, batch.id, -take, before, after, orderId, cashierId, batch.import_price]
             );
         }
 

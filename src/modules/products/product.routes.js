@@ -5,17 +5,27 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/rbac');
 const { maxAmount, toMoney } = require('../../utils/money');
 
+const id = z.coerce.number().int().min(1).max(2147483647);
+const sellingUnit = z.object({
+    unit_name: z.string().trim().min(1).max(30),
+    conversion_rate: z.number().int().min(1).max(2147483647),
+    barcode: z.string().trim().min(1).max(50).nullish(),
+    price: z.number().min(0).max(maxAmount),
+});
 const productInput = z.object({
     sku: z.string().trim().min(1).max(50),
     name: z.string().trim().min(1).max(200),
     base_unit: z.string().trim().min(1).max(20),
-    units: z.array(z.object({
-        unit_name: z.string().trim().min(1).max(30),
-        conversion_rate: z.number().int().min(1).max(2147483647),
-        barcode: z.string().trim().min(1).max(50).nullish(),
-        price: z.number().min(0).max(maxAmount),
-    })).min(1),
+    units: z.array(sellingUnit).min(1),
 });
+const productChanges = productInput.pick({ sku: true, name: true }).extend({ is_active: z.boolean() })
+    .partial().strict().refine((data) => Object.keys(data).length > 0);
+const unitChanges = sellingUnit.pick({ unit_name: true, barcode: true, price: true })
+    .partial().strict().refine((data) => Object.keys(data).length > 0);
+
+function isCatalogConflict(error) {
+    return error.code === '23505' && ['products_sku_key', 'product_units_barcode_key'].includes(error.constraint);
+}
 
 router.get('/', auth, async (req, res) => {
     const { rows } = await pool.query(`
@@ -63,12 +73,77 @@ router.post('/', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
         res.status(201).json(product);
     } catch (error) {
         await client.query('ROLLBACK');
-        if (error.code === '23505' && ['products_sku_key', 'product_units_barcode_key'].includes(error.constraint)) {
+        if (isCatalogConflict(error)) {
             return res.status(409).json({ message: 'SKU or barcode already exists' });
         }
         throw error;
     } finally {
         client.release();
+    }
+});
+
+router.get('/barcode/:barcode', auth, async (req, res) => {
+    const barcode = z.string().trim().min(1).max(50).safeParse(req.params.barcode);
+    if (!barcode.success) return res.status(400).json({ message: 'Invalid barcode' });
+
+    const { rows: [match] } = await pool.query(
+        `SELECT p.id, p.sku, p.name, p.base_unit,
+                json_build_object('id', u.id, 'unit_name', u.unit_name,
+                    'conversion_rate', u.conversion_rate, 'barcode', u.barcode, 'price', u.price::text) AS unit
+         FROM product_units u JOIN products p ON p.id=u.product_id
+         WHERE u.barcode=$1 AND p.is_active=TRUE`,
+        [barcode.data]
+    );
+    if (!match) return res.status(404).json({ message: 'Active product not found' });
+    res.json(match);
+});
+
+router.patch('/:productId', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
+    const productId = id.safeParse(req.params.productId);
+    const input = productChanges.safeParse(req.body);
+    if (!productId.success || !input.success) return res.status(400).json({ message: 'Invalid product changes' });
+
+    const { sku, name, is_active } = input.data;
+    try {
+        const { rows: [product] } = await pool.query(
+            `UPDATE products
+             SET sku=COALESCE($2, sku), name=COALESCE($3, name), is_active=COALESCE($4, is_active)
+             WHERE id=$1 RETURNING id, sku, name, base_unit, is_active`,
+            [productId.data, sku, name, is_active]
+        );
+        if (!product) return res.status(404).json({ message: 'Product not found' });
+        res.json(product);
+    } catch (error) {
+        if (isCatalogConflict(error)) return res.status(409).json({ message: 'SKU already exists' });
+        throw error;
+    }
+});
+
+router.patch('/:productId/units/:unitId', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
+    const productId = id.safeParse(req.params.productId);
+    const unitId = id.safeParse(req.params.unitId);
+    const input = unitChanges.safeParse(req.body);
+    if (!productId.success || !unitId.success || !input.success) {
+        return res.status(400).json({ message: 'Invalid selling unit changes' });
+    }
+
+    const { unit_name, barcode, price } = input.data;
+    try {
+        const { rows: [unit] } = await pool.query(
+            `UPDATE product_units
+             SET unit_name=COALESCE($3, unit_name),
+                 barcode=CASE WHEN $4::boolean THEN $5 ELSE barcode END,
+                 price=COALESCE($6, price)
+             WHERE product_id=$1 AND id=$2
+             RETURNING id, unit_name, conversion_rate, barcode, price`,
+            [productId.data, unitId.data, unit_name, Object.hasOwn(input.data, 'barcode'), barcode,
+                price === undefined ? null : toMoney(price)]
+        );
+        if (!unit) return res.status(404).json({ message: 'Selling unit not found' });
+        res.json(unit);
+    } catch (error) {
+        if (isCatalogConflict(error)) return res.status(409).json({ message: 'Barcode already exists' });
+        throw error;
     }
 });
 

@@ -65,6 +65,34 @@ test('a cashier cannot create a product', async () => {
     expect(pool.connect).not.toHaveBeenCalled();
 });
 
+test('a manager can clear a unit barcode and set its price to zero', async () => {
+    const unit = { id: 8, unit_name: 'bottle', conversion_rate: 1, barcode: null, price: '0.00' };
+    pool.query.mockResolvedValueOnce({ rows: [unit] });
+    const response = await request(app).patch('/api/products/3/units/8')
+        .set('Authorization', authorization('MANAGER')).send({ barcode: null, price: 0 }).expect(200);
+
+    expect(response.body).toEqual(unit);
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('WHERE product_id=$1 AND id=$2'),
+        [3, 8, undefined, true, null, '0.00']);
+});
+
+test('a manager can stop selling a product without deleting it', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ id: 3, is_active: false }] });
+    await request(app).patch('/api/products/3')
+        .set('Authorization', authorization('MANAGER')).send({ is_active: false }).expect(200);
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE products'),
+        [3, undefined, undefined, false]);
+});
+
+test('a cashier can look up an active selling unit by barcode', async () => {
+    const match = { id: 3, unit: { id: 8, barcode: '000123' } };
+    pool.query.mockResolvedValueOnce({ rows: [match] });
+    const response = await request(app).get('/api/products/barcode/000123')
+        .set('Authorization', authorization('CASHIER')).expect(200);
+    expect(response.body).toEqual(match);
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('p.is_active=TRUE'), ['000123']);
+});
+
 test('the current shift lookup uses the ID of the signed-in cashier', async () => {
     const shift = { shiftId: 7, openingCash: '2000.00', openedAt: '2026-12-08T02:00:00.000Z' };
     pool.query.mockResolvedValueOnce({ rows: [shift] }).mockResolvedValueOnce({ rows: [] });

@@ -19,14 +19,19 @@ Các yêu cầu `POST` gửi JSON với `Content-Type: application/json`. Các A
 | Phương thức và đường dẫn | Quyền | Thành công |
 | --- | --- | --- |
 | `POST /api/auth/login` | Công khai | `200` |
+| `POST /api/auth/refresh` | Refresh token hợp lệ | `200` |
 | `POST /api/users` | `ADMIN` | `201` |
 | `GET /api/products` | Có access token hợp lệ | `200` |
 | `POST /api/products` | `ADMIN`, `MANAGER` | `201` |
+| `GET /api/products/barcode/{barcode}` | Có access token hợp lệ | `200` |
+| `PATCH /api/products/{productId}` | `ADMIN`, `MANAGER` | `200` |
+| `PATCH /api/products/{productId}/units/{unitId}` | `ADMIN`, `MANAGER` | `200` |
 | `POST /api/inventory/import` | `ADMIN`, `MANAGER` | `201` |
 | `GET /api/shifts/current` | `CASHIER`, `MANAGER` | `200` |
 | `POST /api/shifts/open` | `CASHIER`, `MANAGER` | `201` |
 | `POST /api/pos/checkout` | `CASHIER`, `MANAGER` | `201` |
 | `POST /api/shifts/close` | `CASHIER`, `MANAGER` | `200` |
+| `GET /api/reports/sales` | `ADMIN` | `200` |
 
 ### Đăng nhập
 
@@ -49,7 +54,13 @@ Phản hồi `200`
 }
 ```
 
-Lưu `accessToken` trong vùng lưu trữ bảo mật của app nếu cần duy trì phiên khi mở lại app. Dùng `user.role` để hiển thị chức năng tương ứng. Access token có thời hạn mặc định 15 phút và refresh token mặc định 7 ngày, có thể thay đổi ở backend. Phiên bản hiện tại chưa có API làm mới token. Khi API yêu cầu xác thực trả `401`, đưa người dùng về màn hình đăng nhập.
+Lưu token trong vùng lưu trữ bảo mật của app nếu cần duy trì phiên khi mở lại app. Dùng `user.role` để hiển thị chức năng tương ứng. Access token có thời hạn mặc định 15 phút và refresh token mặc định 7 ngày, có thể thay đổi ở backend.
+
+### Làm mới access token
+
+`POST /api/auth/refresh` nhận `{"refreshToken":"<refreshToken>"}` và trả `200` với `{"accessToken":"<accessToken_moi>"}`.
+
+Khi API yêu cầu xác thực trả `401`, thử làm mới access token một lần rồi gửi lại request với access token mới. Giữ nguyên refresh token đã nhận khi đăng nhập. Nếu làm mới cũng trả `401`, đưa người dùng về màn hình đăng nhập.
 
 ### Cấp tài khoản nhân viên
 
@@ -122,6 +133,12 @@ Phản hồi `200`
 ```
 
 Gửi ít nhất một đơn vị bán. Giá nhập vào là số JSON từ `0` đến `9999999999999.99`. Có thể bỏ qua `barcode` hoặc gửi `null`. API trả `409` nếu SKU hoặc mã vạch bị trùng. Phản hồi `201` là đối tượng sản phẩm có cùng cấu trúc với từng phần tử của `GET /api/products`.
+
+### Tra cứu mã vạch và cập nhật sản phẩm
+
+- `GET /api/products/barcode/8931234567890` trả `id`, `sku`, `name`, `base_unit` và đối tượng `unit` có cấu trúc giống một phần tử trong `units`. Dùng `unit.id` làm `unit_id` khi thanh toán. API trả `404` khi không tìm thấy mã hoặc sản phẩm đã ngừng bán.
+- `PATCH /api/products/{productId}` nhận các trường cần đổi trong `sku`, `name`, `is_active`. Gửi `{"is_active":false}` để ngừng bán hoặc `true` để mở bán lại. Phản hồi chứa `id`, `sku`, `name`, `base_unit` và `is_active`.
+- `PATCH /api/products/{productId}/units/{unitId}` nhận các trường cần đổi trong `unit_name`, `barcode`, `price`. Gửi `{"price":11000}` để đổi giá bán cho giao dịch mới hoặc `{"barcode":null}` để bỏ mã vạch. Phản hồi là đơn vị vừa cập nhật.
 
 ### Nhập lô hàng
 
@@ -217,6 +234,28 @@ Phản hồi `200`
 
 `variance = actual - expected`. Khi có chênh lệch, gửi thêm `note` có nội dung giải trình. API trả `400` nếu thiếu ghi chú. Có ghi chú thì ca chuyển sang `PENDING_APPROVAL`. Khi `variance` bằng `0`, ca chuyển sang `CLOSED`. Trạng thái không nằm trong JSON phản hồi và hiện chưa có API duyệt ca.
 
+### Báo cáo doanh thu và lợi nhuận
+
+`GET /api/reports/sales?from=2026-12-01&to=2026-12-31&groupBy=day` dành cho `ADMIN`. Hai mốc ngày đều được tính theo múi giờ Việt Nam. Dùng `groupBy=month` để nhóm theo tháng hoặc `groupBy=shift` để nhóm theo ca. Có thể lọc một ca bằng `shiftId` và bỏ qua ngày.
+
+```json
+{
+  "groupBy": "day",
+  "rows": [
+    {
+      "bucket": "2026-12-09",
+      "orderCount": 2,
+      "revenue": "30000.00",
+      "cogs": "20000.00",
+      "grossProfit": "10000.00",
+      "ordersWithoutCost": 0
+    }
+  ]
+}
+```
+
+Doanh thu lấy từ tổng các đơn hoàn tất. Giá vốn lấy từ từng lô xuất bán, lợi nhuận gộp bằng doanh thu trừ giá vốn. Nếu một nhóm có đơn thiếu giá vốn, `cogs` và `grossProfit` của nhóm là `null`. `ordersWithoutCost` cho biết số đơn bị thiếu. Nếu không có đơn phù hợp, `rows` là mảng rỗng.
+
 ## Xử lý lỗi trên app
 
 Lỗi từ các API trên thường có JSON dạng `{ "message": "..." }`. Dùng mã HTTP để quyết định hành động, sau đó dùng `message` làm thông tin bổ sung khi cần.
@@ -224,9 +263,9 @@ Lỗi từ các API trên thường có JSON dạng `{ "message": "..." }`. Dùn
 | Mã | Tình huống | Cách xử lý trên app |
 | --- | --- | --- |
 | `400` | Body sai định dạng, ca không hợp lệ, đơn vị bán không tồn tại, thanh toán sai tổng hoặc đóng ca lệch tiền thiếu `note` | Giữ dữ liệu đã nhập và hiển thị trường hoặc điều kiện cần sửa. |
-| `401` | Sai thông tin đăng nhập hoặc access token thiếu, sai, hết hạn | Báo lỗi trên form đăng nhập hoặc yêu cầu đăng nhập lại khi phiên hết hạn. |
+| `401` | Sai thông tin đăng nhập hoặc token thiếu, sai, hết hạn | Báo lỗi trên form đăng nhập. Với phiên đang dùng, thử làm mới access token trước khi yêu cầu đăng nhập lại. |
 | `403` | Tài khoản thiếu quyền | Báo không có quyền và kiểm tra lại `user.role`. |
-| `404` | Sản phẩm nhập kho không tồn tại hoặc đã ngừng hoạt động | Tải lại danh mục và chọn sản phẩm đang hoạt động. |
+| `404` | Sản phẩm, đơn vị hoặc mã vạch không tìm thấy | Tải lại danh mục và kiểm tra ID hoặc mã vạch. |
 | `409` | Trùng tên đăng nhập, SKU hoặc mã vạch, ca đang mở, thiếu tồn kho, key đã dùng cho giỏ khác hoặc tiền ca vượt giới hạn | Đọc `message` để xử lý theo thao tác. |
 | `500` | Lỗi backend hoặc cơ sở dữ liệu | Hiển thị lỗi chung. Với thanh toán, giữ key và dữ liệu giao dịch để xử lý khi kết quả chưa rõ. |
 

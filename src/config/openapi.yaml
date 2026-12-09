@@ -16,7 +16,7 @@ paths:
                 password: { type: string, minLength: 1, format: password, example: your_password }
       responses:
         '200':
-          description: Sign-in succeeded. Use accessToken for authenticated calls. The refresh token has no refresh endpoint in this version.
+          description: Sign-in succeeded. Use accessToken for authenticated calls and refreshToken to obtain a new access token.
           content:
             application/json:
               schema:
@@ -31,6 +31,32 @@ paths:
                     properties:
                       id: { $ref: '#/components/schemas/PositiveInteger' }
                       role: { type: string, enum: [ADMIN, MANAGER, CASHIER] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Issue a new access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: New access token for the active user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken]
+                properties:
+                  accessToken: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /api/users:
@@ -130,6 +156,100 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/products/barcode/{barcode}:
+    get:
+      tags: [Products]
+      summary: Look up an active product by selling unit barcode
+      parameters:
+        - name: barcode
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 50, example: '8931234567890' }
+      responses:
+        '200':
+          description: Product and matched selling unit
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ProductDetails'
+                  - type: object
+                    required: [unit]
+                    properties:
+                      unit: { $ref: '#/components/schemas/ProductUnit' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/products/{productId}:
+    patch:
+      tags: [Products]
+      summary: Update product details or sales availability
+      description: Requires ADMIN or MANAGER. Setting is_active to false removes the product from the active catalog and blocks new sales and imports.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                sku: { type: string, minLength: 1, maxLength: 50 }
+                name: { type: string, minLength: 1, maxLength: 200 }
+                is_active: { type: boolean }
+      responses:
+        '200':
+          description: Updated product details
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ProductDetails'
+                  - type: object
+                    required: [is_active]
+                    properties:
+                      is_active: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/products/{productId}/units/{unitId}:
+    patch:
+      tags: [Products]
+      summary: Update selling unit name, barcode, or price
+      description: Requires ADMIN or MANAGER. Send barcode as null to clear it. Prices apply to future sales.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - name: unitId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/PositiveInteger' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                unit_name: { type: string, minLength: 1, maxLength: 30 }
+                barcode: { type: string, minLength: 1, maxLength: 50, nullable: true }
+                price: { $ref: '#/components/schemas/Amount' }
+      responses:
+        '200':
+          description: Updated selling unit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductUnit' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /api/inventory/import:
     post:
@@ -308,7 +428,56 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/reports/sales:
+    get:
+      tags: [Reports]
+      summary: Report revenue, cost of goods sold, and gross profit
+      description: Requires ADMIN. Supply both dates, a shift ID, or both. Dates are inclusive in Asia/Ho_Chi_Minh. Amounts are decimal strings. A group with unknown costs has null cogs and grossProfit.
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: shiftId
+          in: query
+          schema: { $ref: '#/components/schemas/PositiveInteger' }
+        - name: groupBy
+          in: query
+          schema: { type: string, enum: [day, month, shift], default: day }
+      responses:
+        '200':
+          description: Aggregates for completed orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groupBy, rows]
+                properties:
+                  groupBy: { type: string, enum: [day, month, shift] }
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      required: [bucket, orderCount, revenue, cogs, grossProfit, ordersWithoutCost]
+                      properties:
+                        bucket: { type: string, nullable: true, description: Day, month, or shift ID, example: '2026-12-09' }
+                        orderCount: { type: integer, minimum: 0 }
+                        revenue: { type: string, example: '30000.00' }
+                        cogs: { type: string, nullable: true, example: '20000.00' }
+                        grossProfit: { type: string, nullable: true, example: '10000.00' }
+                        ordersWithoutCost: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 components:
+  parameters:
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/PositiveInteger' }
   securitySchemes:
     bearerAuth:
       type: http
@@ -324,17 +493,23 @@ components:
       type: number
       minimum: 0
       maximum: 9999999999999.99
-    Product:
+    ProductDetails:
       type: object
-      required: [id, sku, name, base_unit, units]
+      required: [id, sku, name, base_unit]
       properties:
         id: { $ref: '#/components/schemas/PositiveInteger' }
         sku: { type: string, example: NUOC500 }
         name: { type: string, example: Bottled water }
         base_unit: { type: string, example: bottle }
-        units:
-          type: array
-          items: { $ref: '#/components/schemas/ProductUnit' }
+    Product:
+      allOf:
+        - $ref: '#/components/schemas/ProductDetails'
+        - type: object
+          required: [units]
+          properties:
+            units:
+              type: array
+              items: { $ref: '#/components/schemas/ProductUnit' }
     ProductUnit:
       type: object
       required: [id, unit_name, conversion_rate, barcode, price]
@@ -356,12 +531,17 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Unauthorized:
-      description: Invalid credentials or missing, invalid, or expired access token
+      description: Invalid credentials or missing, invalid, or expired token
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Forbidden:
       description: The authenticated role lacks permission
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: The requested resource was not found
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

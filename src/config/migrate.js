@@ -80,6 +80,17 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS unit_cost NUMERIC(15,2);
+
+-- Backfill sales recorded before the cost snapshot was introduced.
+UPDATE stock_movements AS movement
+SET unit_cost = batch.import_price
+FROM inventory_batches AS batch
+WHERE movement.type = 'SALE' AND movement.unit_cost IS NULL AND movement.batch_id = batch.id;
+
+CREATE INDEX IF NOT EXISTS stock_movements_sale_order_idx ON stock_movements(reference_id)
+  WHERE type = 'SALE' AND reference_type = 'ORDER';
+
 CREATE TABLE IF NOT EXISTS shifts (
   id SERIAL PRIMARY KEY,
   cashier_id INT REFERENCES users(id),
@@ -135,6 +146,7 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 
 CREATE INDEX IF NOT EXISTS orders_shift_id ON orders(shift_id);
+CREATE INDEX IF NOT EXISTS orders_completed_created_idx ON orders(created_at) WHERE status = 'COMPLETED';
 CREATE INDEX IF NOT EXISTS payments_order_id ON payments(order_id);
 `;
 

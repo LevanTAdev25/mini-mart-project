@@ -29,7 +29,7 @@ beforeEach(() => {
         if (sql.includes('FROM inventory_batches')) {
             return { rows: [
                 { id: 10, product_id: 7, remaining_qty: 2, expiry_date: '2099-01-01', import_price: '0.05' },
-                { id: 11, product_id: 7, remaining_qty: 2, expiry_date: null, import_price: '0.05' },
+                { id: 11, product_id: 7, remaining_qty: 2, expiry_date: null, import_price: '0.07' },
             ] };
         }
         if (sql.includes('INSERT INTO orders')) return { rows: [{ id: '42' }] };
@@ -43,9 +43,9 @@ test('checkout reconciles decimals and allocates units of the same product again
         .filter(([sql]) => sql.includes('INSERT INTO stock_movements'))
         .map(([, values]) => values)
     ).toEqual([
-        [7, 10, -1, 2, 1, '42', 2],
-        [7, 10, -1, 1, 0, '42', 2],
-        [7, 11, -1, 2, 1, '42', 2],
+        [7, 10, -1, 2, 1, '42', 2, '0.05'],
+        [7, 10, -1, 1, 0, '42', 2, '0.05'],
+        [7, 11, -1, 2, 1, '42', 2, '0.07'],
     ]);
     expect(client.query).toHaveBeenLastCalledWith('COMMIT');
 });
