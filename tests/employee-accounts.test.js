@@ -23,6 +23,33 @@ beforeAll(() => {
 beforeEach(() => pool.query.mockReset());
 afterAll(() => jest.restoreAllMocks());
 
+test('login returns a Vietnamese message when the JSON has a trailing comma', async () => {
+    await request(app).post('/api/auth/login')
+        .type('json')
+        .send('{"username":"cashier_01","password":"example-password",}')
+        .expect(400, { message: 'Dữ liệu JSON không hợp lệ. Hãy kiểm tra dấu ngoặc, dấu phẩy và dấu ngoặc kép.' });
+    expect(pool.query).not.toHaveBeenCalled();
+});
+
+test('an unexpected login error returns a generic Vietnamese message', async () => {
+    const error = new Error('Database connection failed');
+    pool.query.mockRejectedValueOnce(error);
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+        await request(app).post('/api/auth/login').send(credentials)
+            .expect(500, { message: 'Đã xảy ra lỗi máy chủ. Vui lòng thử lại sau.' });
+        expect(log).toHaveBeenCalledWith(error);
+    } finally {
+        log.mockRestore();
+    }
+});
+
+test('an unknown API route returns a Vietnamese JSON response', async () => {
+    await request(app).get('/api/unknown-route')
+        .expect(404, { message: 'Không tìm thấy đường dẫn API.' });
+});
+
 test('an admin can provision a cashier who can sign in with the supplied password', async () => {
     const employee = { id: 2, username: credentials.username, fullName: null, role: 'CASHIER' };
     pool.query.mockResolvedValueOnce({ rows: [employee] });

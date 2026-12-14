@@ -580,30 +580,30 @@ components:
       type: object
       required: [message]
       properties:
-        message: { type: string }
+        message: { type: string, description: Thông báo lỗi bằng tiếng Việt, example: 'Yêu cầu không hợp lệ.' }
   responses:
     BadRequest:
-      description: Invalid request data or operation state
+      description: Dữ liệu gửi lên hoặc trạng thái thao tác không hợp lệ
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Unauthorized:
-      description: Invalid credentials or missing, invalid, or expired token
+      description: Thông tin đăng nhập hoặc mã xác thực không hợp lệ, bị thiếu hoặc đã hết hạn
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Forbidden:
-      description: The authenticated role lacks permission
+      description: Tài khoản không có quyền thực hiện thao tác
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     NotFound:
-      description: The requested resource was not found
+      description: Không tìm thấy tài nguyên được yêu cầu
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
-      description: The request conflicts with existing data or the current operation state
+      description: Yêu cầu xung đột với dữ liệu hoặc trạng thái hiện tại
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

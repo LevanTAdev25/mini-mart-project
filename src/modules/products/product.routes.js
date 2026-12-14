@@ -49,7 +49,7 @@ router.get('/', auth, async (req, res) => {
 
 router.post('/', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
     const input = productInput.safeParse(req.body);
-    if (!input.success) return res.status(400).json({ message: 'Invalid product data' });
+    if (!input.success) return res.status(400).json({ message: 'Thông tin sản phẩm không hợp lệ.' });
 
     const { sku, name, base_unit, units } = input.data;
     const client = await pool.connect();
@@ -74,7 +74,7 @@ router.post('/', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
     } catch (error) {
         await client.query('ROLLBACK');
         if (isCatalogConflict(error)) {
-            return res.status(409).json({ message: 'SKU or barcode already exists' });
+            return res.status(409).json({ message: 'Mã SKU hoặc mã vạch đã tồn tại.' });
         }
         throw error;
     } finally {
@@ -84,7 +84,7 @@ router.post('/', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
 
 router.get('/barcode/:barcode', auth, async (req, res) => {
     const barcode = z.string().trim().min(1).max(50).safeParse(req.params.barcode);
-    if (!barcode.success) return res.status(400).json({ message: 'Invalid barcode' });
+    if (!barcode.success) return res.status(400).json({ message: 'Mã vạch không hợp lệ.' });
 
     const { rows: [match] } = await pool.query(
         `SELECT p.id, p.sku, p.name, p.base_unit,
@@ -94,14 +94,14 @@ router.get('/barcode/:barcode', auth, async (req, res) => {
          WHERE u.barcode=$1 AND p.is_active=TRUE`,
         [barcode.data]
     );
-    if (!match) return res.status(404).json({ message: 'Active product not found' });
+    if (!match) return res.status(404).json({ message: 'Không tìm thấy sản phẩm đang kinh doanh.' });
     res.json(match);
 });
 
 router.patch('/:productId', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
     const productId = id.safeParse(req.params.productId);
     const input = productChanges.safeParse(req.body);
-    if (!productId.success || !input.success) return res.status(400).json({ message: 'Invalid product changes' });
+    if (!productId.success || !input.success) return res.status(400).json({ message: 'Thông tin cập nhật sản phẩm không hợp lệ.' });
 
     const { sku, name, is_active } = input.data;
     try {
@@ -111,10 +111,10 @@ router.patch('/:productId', auth, authorize('ADMIN', 'MANAGER'), async (req, res
              WHERE id=$1 RETURNING id, sku, name, base_unit, is_active`,
             [productId.data, sku, name, is_active]
         );
-        if (!product) return res.status(404).json({ message: 'Product not found' });
+        if (!product) return res.status(404).json({ message: 'Không tìm thấy sản phẩm.' });
         res.json(product);
     } catch (error) {
-        if (isCatalogConflict(error)) return res.status(409).json({ message: 'SKU already exists' });
+        if (isCatalogConflict(error)) return res.status(409).json({ message: 'Mã SKU đã tồn tại.' });
         throw error;
     }
 });
@@ -124,7 +124,7 @@ router.patch('/:productId/units/:unitId', auth, authorize('ADMIN', 'MANAGER'), a
     const unitId = id.safeParse(req.params.unitId);
     const input = unitChanges.safeParse(req.body);
     if (!productId.success || !unitId.success || !input.success) {
-        return res.status(400).json({ message: 'Invalid selling unit changes' });
+        return res.status(400).json({ message: 'Thông tin cập nhật đơn vị bán không hợp lệ.' });
     }
 
     const { unit_name, barcode, price } = input.data;
@@ -139,10 +139,10 @@ router.patch('/:productId/units/:unitId', auth, authorize('ADMIN', 'MANAGER'), a
             [productId.data, unitId.data, unit_name, Object.hasOwn(input.data, 'barcode'), barcode,
                 price === undefined ? null : toMoney(price)]
         );
-        if (!unit) return res.status(404).json({ message: 'Selling unit not found' });
+        if (!unit) return res.status(404).json({ message: 'Không tìm thấy đơn vị bán.' });
         res.json(unit);
     } catch (error) {
-        if (isCatalogConflict(error)) return res.status(409).json({ message: 'Barcode already exists' });
+        if (isCatalogConflict(error)) return res.status(409).json({ message: 'Mã vạch đã tồn tại.' });
         throw error;
     }
 });

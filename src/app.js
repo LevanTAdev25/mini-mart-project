@@ -29,5 +29,6 @@ app.use('/api/pos', require('./modules/pos/pos.routes'));
 app.use('/api/shifts', require('./modules/shift/shift.routes'));
 app.use('/api/reports', require('./modules/reports/report.routes'));
 
+app.use('/api', (req, res) => res.status(404).json({ message: 'Không tìm thấy đường dẫn API.' }));
 app.use(errorHandler);
 module.exports = app;

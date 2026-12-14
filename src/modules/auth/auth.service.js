@@ -17,7 +17,7 @@ async function login(username, password) {
     );
     const user = rows[0];
     if (!user || !bcrypt.compareSync(password, user.password_hash)) {
-        const err = new Error('Invalid credentials');
+        const err = new Error('Tên đăng nhập hoặc mật khẩu không đúng.');
         err.status = 401;
         throw err;
     }
@@ -31,7 +31,7 @@ async function login(username, password) {
 }
 
 async function refreshAccessToken(token) {
-    const invalidToken = () => Object.assign(new Error('Invalid refresh token'), { status: 401 });
+    const invalidToken = () => Object.assign(new Error('Mã làm mới phiên đăng nhập không hợp lệ hoặc đã hết hạn.'), { status: 401 });
     let claims;
     try {
         claims = jwt.verify(token, process.env.JWT_REFRESH_SECRET, { algorithms: ['HS256'] });

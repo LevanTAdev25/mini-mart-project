@@ -17,11 +17,11 @@ const checkoutInput = z.object({
 
 router.post('/checkout', auth, authorize('CASHIER', 'MANAGER'), async (req, res) => {
     const input = checkoutInput.safeParse(req.body);
-    if (!input.success) return res.status(400).json({ message: 'Invalid checkout data' });
+    if (!input.success) return res.status(400).json({ message: 'Thông tin thanh toán không hợp lệ.' });
 
     const idempotencyKey = req.get('Idempotency-Key');
     if (idempotencyKey !== undefined && !/^[!-~]{1,128}$/.test(idempotencyKey)) {
-        return res.status(400).json({ message: 'Invalid Idempotency-Key' });
+        return res.status(400).json({ message: 'Giá trị Idempotency-Key không hợp lệ.' });
     }
 
     const result = await checkout({ ...input.data, cashierId: req.user.id, idempotencyKey });

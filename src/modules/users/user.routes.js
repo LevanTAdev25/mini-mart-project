@@ -15,7 +15,7 @@ const employeeInput = z.strictObject({
 
 router.post('/', auth, authorize('ADMIN'), async (req, res) => {
     const input = employeeInput.safeParse(req.body);
-    if (!input.success) return res.status(400).json({ message: 'Invalid employee account data' });
+    if (!input.success) return res.status(400).json({ message: 'Thông tin tài khoản nhân viên không hợp lệ.' });
 
     const { username, password, fullName, role } = input.data;
     const passwordHash = await bcrypt.hash(password, 12);
@@ -26,7 +26,7 @@ router.post('/', auth, authorize('ADMIN'), async (req, res) => {
          RETURNING id, username, full_name AS "fullName", role`,
         [username, passwordHash, fullName ?? null, role]
     );
-    if (!employee) return res.status(409).json({ message: 'Username already exists' });
+    if (!employee) return res.status(409).json({ message: 'Tên đăng nhập đã tồn tại.' });
 
     res.status(201).json(employee);
 });

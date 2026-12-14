@@ -16,7 +16,7 @@ const salesQuery = z.object({
 
 router.get('/sales', auth, authorize('ADMIN'), async (req, res) => {
     const input = salesQuery.safeParse(req.query);
-    if (!input.success) return res.status(400).json({ message: 'Invalid report filters' });
+    if (!input.success) return res.status(400).json({ message: 'Bộ lọc báo cáo không hợp lệ.' });
     const { from, to, shiftId, groupBy } = input.data;
     const { rows } = await pool.query(
         `WITH selected_orders AS (

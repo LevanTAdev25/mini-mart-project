@@ -20,7 +20,7 @@ async function openShift(cashierId, openingCash) {
         return { shiftId: rows[0].id };
     } catch (e) {
         if (e.code === '23505') {
-            const err = new Error('Bạn đang có ca mở, không thể mở thêm');
+            const err = new Error('Bạn đang có ca mở, không thể mở thêm.');
             err.status = 409;
             throw err;
         }
@@ -37,7 +37,7 @@ async function closeShift({ shiftId, cashierId, actualCash, note }) {
             [shiftId, cashierId]
         );
         if (s.rowCount === 0) {
-            const err = new Error('Ca không hợp lệ');
+            const err = new Error('Ca này không mở hoặc không thuộc tài khoản của bạn.');
             err.status = 400;
             throw err;
         }
@@ -55,14 +55,14 @@ async function closeShift({ shiftId, cashierId, actualCash, note }) {
         const actualCents = toCents(actualCash);
         const varianceCents = actualCents - expectedCents;
         if (expectedCents > maxCents || Math.abs(varianceCents) > maxCents) {
-            throw Object.assign(new Error('Shift cash is out of range'), { status: 409 });
+            throw Object.assign(new Error('Số tiền dự kiến hoặc mức chênh lệch của ca vượt giới hạn cho phép.'), { status: 409 });
         }
         const expected = fromCents(expectedCents);
         const actual = fromCents(actualCents);
         const variance = fromCents(varianceCents);
 
         if (variance !== 0 && !note) {
-            const err = new Error('Lệch két phải có ghi chú giải trình');
+            const err = new Error('Vui lòng nhập ghi chú giải trình khi tiền trong két bị lệch.');
             err.status = 400;
             throw err;
         }
@@ -111,9 +111,9 @@ async function approveShift(shiftId) {
 
     const { rowCount } = await pool.query('SELECT id FROM shifts WHERE id=$1', [shiftId]);
     if (rowCount === 0) {
-        throw Object.assign(new Error('Shift not found'), { status: 404 });
+        throw Object.assign(new Error('Không tìm thấy ca.'), { status: 404 });
     }
-    throw Object.assign(new Error('Shift is not pending approval'), { status: 409 });
+    throw Object.assign(new Error('Ca này không ở trạng thái chờ duyệt.'), { status: 409 });
 }
 
 module.exports = { openShift, getCurrentShift, closeShift, listPendingShifts, approveShift };

@@ -10,7 +10,7 @@ const refreshInput = z.object({ refreshToken: z.string().min(1) });
 
 router.post('/login', async (req, res) => {
     const input = credentials.safeParse(req.body);
-    if (!input.success) return res.status(400).json({ message: 'Invalid username or password' });
+    if (!input.success) return res.status(400).json({ message: 'Tên đăng nhập hoặc mật khẩu sai định dạng.' });
 
     const { username, password } = input.data;
     res.json(await login(username, password));
@@ -18,7 +18,7 @@ router.post('/login', async (req, res) => {
 
 router.post('/refresh', async (req, res) => {
     const input = refreshInput.safeParse(req.body);
-    if (!input.success) return res.status(400).json({ message: 'Invalid refresh data' });
+    if (!input.success) return res.status(400).json({ message: 'Dữ liệu làm mới phiên đăng nhập không hợp lệ.' });
     res.json(await refreshAccessToken(input.data.refreshToken));
 });
 

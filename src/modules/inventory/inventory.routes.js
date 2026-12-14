@@ -16,7 +16,7 @@ const batch = z.object({
 
 router.post('/import', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
     const input = batch.safeParse(req.body);
-    if (!input.success) return res.status(400).json({ message: 'Invalid inventory batch' });
+    if (!input.success) return res.status(400).json({ message: 'Thông tin lô nhập kho không hợp lệ.' });
 
     const result = await importBatch({ ...input.data, userId: req.user.id });
     res.status(201).json(result);

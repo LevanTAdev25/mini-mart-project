@@ -13,7 +13,7 @@ async function importBatch({ productId, batchCode, importPrice, mfgDate, expDate
             [batchCode, productId, importPrice.toFixed(2), mfgDate, expDate, qty]
         );
         if (b.rowCount === 0) {
-            throw Object.assign(new Error('Active product not found'), { status: 404 });
+            throw Object.assign(new Error('Không tìm thấy sản phẩm đang kinh doanh.'), { status: 404 });
         }
         const batchId = b.rows[0].id;
         await client.query(

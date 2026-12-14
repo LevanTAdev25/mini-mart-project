@@ -23,7 +23,7 @@ async function checkout({ cashierId, shiftId, items, payments, idempotencyKey })
             );
             if (order) {
                 if (order.checkout_fingerprint !== fingerprint) {
-                    throw Object.assign(new Error('Idempotency-Key was used with different checkout data'), { status: 409 });
+                    throw Object.assign(new Error('Idempotency-Key đã được dùng cho dữ liệu thanh toán khác.'), { status: 409 });
                 }
                 await client.query('COMMIT');
                 return { orderId: order.id, orderCode: order.order_code, total: Number(order.total) };
@@ -35,7 +35,7 @@ async function checkout({ cashierId, shiftId, items, payments, idempotencyKey })
             [shiftId, cashierId]
         );
         if (shift.rowCount === 0) {
-            throw Object.assign(new Error('Shift not open or not yours'), { status: 400 });
+            throw Object.assign(new Error('Ca này không mở hoặc không thuộc tài khoản của bạn.'), { status: 400 });
         }
 
         const { rows: units } = await client.query(
@@ -49,23 +49,23 @@ async function checkout({ cashierId, shiftId, items, payments, idempotencyKey })
         const lines = items.map((item) => {
             const unit = unitMap.get(item.unit_id);
             if (!unit) {
-                throw Object.assign(new Error(`Unit ${item.unit_id} not found`), { status: 400 });
+                throw Object.assign(new Error(`Không tìm thấy đơn vị bán có mã ${item.unit_id}.`), { status: 400 });
             }
             const baseQty = item.qty * unit.conversion_rate;
             if (baseQty < 1 || baseQty > 2147483647) {
-                throw Object.assign(new Error('Quantity in base units is out of range'), { status: 400 });
+                throw Object.assign(new Error('Số lượng quy đổi sang đơn vị cơ sở vượt giới hạn cho phép.'), { status: 400 });
             }
             const lineCents = toCents(unit.price) * item.qty;
             totalCents += lineCents;
             if (totalCents > maxCents) {
-                throw Object.assign(new Error('Checkout total is out of range'), { status: 400 });
+                throw Object.assign(new Error('Tổng tiền đơn hàng vượt giới hạn cho phép.'), { status: 400 });
             }
             return { unit, qty: item.qty, baseQty, lineCents };
         });
 
         const paymentCents = payments.reduce((sum, payment) => sum + toCents(payment.amount), 0);
         if (paymentCents !== totalCents) {
-            throw Object.assign(new Error('Payment total must match checkout total'), { status: 400 });
+            throw Object.assign(new Error('Tổng số tiền thanh toán phải bằng tổng tiền đơn hàng.'), { status: 400 });
         }
 
         // Acquire locks in the same order across checkouts, regardless of cart order.

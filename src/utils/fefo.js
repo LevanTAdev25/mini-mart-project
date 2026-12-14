@@ -29,7 +29,7 @@ function allocateFEFO(batches, qtyBase) {
     }
 
     if (remaining > 0) {
-        const err = new Error('Insufficient stock');
+        const err = new Error('Số lượng hàng tồn kho không đủ.');
         err.status = 409;
         throw err;
     }

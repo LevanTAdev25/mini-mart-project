@@ -23,14 +23,14 @@ router.get('/current', async (req, res) => {
 
 router.post('/open', async (req, res) => {
     const input = opening.safeParse(req.body);
-    if (!input.success) return res.status(400).json({ message: 'Invalid opening cash' });
+    if (!input.success) return res.status(400).json({ message: 'Số tiền đầu ca không hợp lệ.' });
 
     res.status(201).json(await openShift(req.user.id, input.data.openingCash));
 });
 
 router.post('/close', async (req, res) => {
     const input = closing.safeParse(req.body);
-    if (!input.success) return res.status(400).json({ message: 'Invalid shift or closing cash' });
+    if (!input.success) return res.status(400).json({ message: 'Mã ca hoặc số tiền cuối ca không hợp lệ.' });
 
     res.json(await closeShift({ ...input.data, cashierId: req.user.id }));
 });
@@ -41,7 +41,7 @@ router.get('/pending', authorize('MANAGER'), async (req, res) => {
 
 router.post('/approve', authorize('MANAGER'), async (req, res) => {
     const input = approval.safeParse(req.body);
-    if (!input.success) return res.status(400).json({ message: 'Invalid shift ID' });
+    if (!input.success) return res.status(400).json({ message: 'Mã ca không hợp lệ.' });
 
     res.json(await approveShift(input.data.shiftId));
 });
