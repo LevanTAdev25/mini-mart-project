@@ -88,6 +88,21 @@ async function closeShift({ shiftId, cashierId, actualCash, note }) {
         client.release();
     }
 }
+async function listShiftHistory({ cashierId, status, page, pageSize }) {
+    const { rows } = await pool.query(
+        `SELECT s.id AS "shiftId", s.cashier_id AS "cashierId", u.username AS "cashierUsername",
+                s.status, s.opening_cash AS "openingCash", s.expected_cash AS expected,
+                s.actual_cash AS actual, s.variance, s.note, s.opened_at AS "openedAt", s.closed_at AS "closedAt"
+         FROM shifts s LEFT JOIN users u ON u.id=s.cashier_id
+         WHERE ($1::int IS NULL OR s.cashier_id=$1)
+           AND ($2::shift_status IS NULL OR s.status=$2)
+         ORDER BY s.opened_at DESC NULLS LAST, s.id DESC
+         LIMIT $3 OFFSET $4`,
+        [cashierId ?? null, status ?? null, pageSize + 1, (page - 1) * pageSize]
+    );
+    return { rows: rows.slice(0, pageSize), page, pageSize, hasMore: rows.length > pageSize };
+}
+
 async function listPendingShifts() {
     const { rows } = await pool.query(
         `SELECT s.id AS "shiftId", s.cashier_id AS "cashierId", u.username AS "cashierUsername",
@@ -116,4 +131,4 @@ async function approveShift(shiftId) {
     throw Object.assign(new Error('Ca này không ở trạng thái chờ duyệt.'), { status: 409 });
 }
 
-module.exports = { openShift, getCurrentShift, closeShift, listPendingShifts, approveShift };
+module.exports = { openShift, getCurrentShift, closeShift, listShiftHistory, listPendingShifts, approveShift };

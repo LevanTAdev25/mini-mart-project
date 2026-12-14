@@ -107,6 +107,47 @@ test('the current shift lookup uses the ID of the signed-in cashier', async () =
     expect(empty.body).toBeNull();
 });
 
+test('cashier history defaults to all statuses and only their own shifts', async () => {
+    const open = {
+        shiftId: 7, cashierId: 14, cashierUsername: 'cashier', status: 'OPEN', openingCash: '100000.00',
+        expected: null, actual: null, variance: null, note: null, openedAt: '2026-12-08T02:00:00.000Z', closedAt: null,
+    };
+    pool.query.mockResolvedValueOnce({ rows: [open] });
+
+    await request(app).get('/api/shifts/history').set('Authorization', authorization('CASHIER'))
+        .expect(200, { rows: [open], page: 1, pageSize: 20, hasMore: false });
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('s.cashier_id=$1'), [14, null, 21, 0]);
+});
+
+test('a manager can filter history by cashier and status and request the next page', async () => {
+    const rows = [{ shiftId: 7, status: 'PENDING_APPROVAL' }, { shiftId: 6, status: 'PENDING_APPROVAL' }];
+    pool.query.mockResolvedValueOnce({ rows }).mockResolvedValueOnce({ rows: [] });
+    const manager = authorization('MANAGER');
+
+    await request(app).get('/api/shifts/history?cashierId=3&status=PENDING_APPROVAL&page=2&pageSize=1')
+        .set('Authorization', manager).expect(200, { rows: [rows[0]], page: 2, pageSize: 1, hasMore: true });
+    expect(pool.query).toHaveBeenNthCalledWith(1, expect.stringContaining('s.status=$2'), [3, 'PENDING_APPROVAL', 2, 1]);
+
+    await request(app).get('/api/shifts/history?status=CLOSED').set('Authorization', manager)
+        .expect(200, { rows: [], page: 1, pageSize: 20, hasMore: false });
+    expect(pool.query).toHaveBeenNthCalledWith(2, expect.any(String), [null, 'CLOSED', 21, 0]);
+});
+
+test('shift history prevents access outside the authorized role and cashier scope', async () => {
+    await request(app).get('/api/shifts/history').expect(401);
+    await request(app).get('/api/shifts/history').set('Authorization', authorization('ADMIN')).expect(403);
+    await request(app).get('/api/shifts/history?cashierId=3')
+        .set('Authorization', authorization('CASHIER')).expect(403);
+    const tokenWithoutId = jwt.sign({ role: 'CASHIER', tokenUse: 'access' }, secret);
+    await request(app).get('/api/shifts/history').set('Authorization', 'Bearer ' + tokenWithoutId).expect(401);
+    expect(pool.query).not.toHaveBeenCalled();
+});
+
+test.each(['status=UNKNOWN', 'page=0', 'pageSize=101', 'cashierId=0'])('shift history rejects %s', async query => {
+    await request(app).get(`/api/shifts/history?${query}`).set('Authorization', authorization('MANAGER')).expect(400);
+    expect(pool.query).not.toHaveBeenCalled();
+});
+
 test('a manager can review cash discrepancies and approve a pending shift', async () => {
     const pending = {
         shiftId: 7, cashierId: 3, cashierUsername: 'cashier', expected: '120000.00',

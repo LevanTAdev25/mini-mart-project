@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { z } = require('zod');
 const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/rbac');
-const { openShift, getCurrentShift, closeShift, listPendingShifts, approveShift } = require('./shift.service');
+const { openShift, getCurrentShift, closeShift, listShiftHistory, listPendingShifts, approveShift } = require('./shift.service');
 const { maxAmount } = require('../../utils/money');
 
 const cash = z.number().min(0).max(maxAmount);
@@ -14,11 +14,35 @@ const closing = z.object({
     note: z.string().trim().optional(),
 });
 const approval = z.object({ shiftId });
+const history = z.object({
+    status: z.enum(['OPEN', 'CLOSED', 'PENDING_APPROVAL']).optional(),
+    cashierId: z.coerce.number().pipe(shiftId).optional(),
+    page: z.coerce.number().int().min(1).max(2147483647).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+}).strict();
 
 router.use(auth, authorize('CASHIER', 'MANAGER'));
 
 router.get('/current', async (req, res) => {
     res.json(await getCurrentShift(req.user.id));
+});
+
+router.get('/history', async (req, res) => {
+    const input = history.safeParse(req.query);
+    if (!input.success) return res.status(400).json({ message: 'Bộ lọc lịch sử ca không hợp lệ.' });
+
+    const filters = input.data;
+    if (req.user.role === 'CASHIER') {
+        if (!shiftId.safeParse(req.user.id).success) {
+            return res.status(401).json({ message: 'Mã xác thực không hợp lệ hoặc đã hết hạn.' });
+        }
+        if (filters.cashierId !== undefined && filters.cashierId !== req.user.id) {
+            return res.status(403).json({ message: 'Bạn chỉ có thể xem lịch sử ca của mình.' });
+        }
+        filters.cashierId = req.user.id;
+    }
+
+    res.json(await listShiftHistory(filters));
 });
 
 router.post('/open', async (req, res) => {

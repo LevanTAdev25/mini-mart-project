@@ -428,6 +428,58 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/shifts/history:
+    get:
+      tags: [Shifts]
+      summary: Xem lịch sử ca làm
+      description: CASHIER xem ca của tài khoản đang đăng nhập. MANAGER xem ca của tất cả tài khoản hoặc lọc theo mã thu ngân. Kết quả sắp xếp theo thời điểm mở ca mới nhất. Các khoản tiền là chuỗi thập phân.
+      parameters:
+        - name: status
+          in: query
+          description: Bỏ qua để xem mọi trạng thái
+          schema: { type: string, enum: [OPEN, CLOSED, PENDING_APPROVAL] }
+        - name: cashierId
+          in: query
+          description: Mã tài khoản thu ngân. CASHIER chỉ có thể truyền mã tài khoản của mình.
+          schema: { $ref: '#/components/schemas/PositiveInteger' }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 2147483647, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Lịch sử ca làm theo trang
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows, page, pageSize, hasMore]
+                properties:
+                  page: { type: integer, example: 1 }
+                  pageSize: { type: integer, example: 20 }
+                  hasMore: { type: boolean, example: false }
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      required: [shiftId, cashierId, cashierUsername, status, openingCash, expected, actual, variance, note, openedAt, closedAt]
+                      properties:
+                        shiftId: { type: integer, example: 7 }
+                        cashierId: { type: integer, nullable: true, example: 14 }
+                        cashierUsername: { type: string, nullable: true, example: cashier01 }
+                        status: { type: string, enum: [OPEN, CLOSED, PENDING_APPROVAL] }
+                        openingCash: { type: string, example: '100000.00' }
+                        expected: { type: string, nullable: true, example: '120000.00' }
+                        actual: { type: string, nullable: true, example: '110000.00' }
+                        variance: { type: string, nullable: true, example: '-10000.00' }
+                        note: { type: string, nullable: true, example: Két thiếu tiền khi đóng ca }
+                        openedAt: { type: string, format: date-time }
+                        closedAt: { type: string, format: date-time, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/shifts/pending:
     get:
       tags: [Shifts]
