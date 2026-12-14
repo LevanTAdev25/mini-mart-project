@@ -2,16 +2,18 @@ const router = require('express').Router();
 const { z } = require('zod');
 const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/rbac');
-const { openShift, getCurrentShift, closeShift } = require('./shift.service');
+const { openShift, getCurrentShift, closeShift, listPendingShifts, approveShift } = require('./shift.service');
 const { maxAmount } = require('../../utils/money');
 
 const cash = z.number().min(0).max(maxAmount);
+const shiftId = z.number().int().min(1).max(2147483647);
 const opening = z.object({ openingCash: cash });
 const closing = z.object({
-    shiftId: z.number().int().min(1).max(2147483647),
+    shiftId,
     actualCash: cash,
     note: z.string().trim().optional(),
 });
+const approval = z.object({ shiftId });
 
 router.use(auth, authorize('CASHIER', 'MANAGER'));
 
@@ -31,6 +33,17 @@ router.post('/close', async (req, res) => {
     if (!input.success) return res.status(400).json({ message: 'Invalid shift or closing cash' });
 
     res.json(await closeShift({ ...input.data, cashierId: req.user.id }));
+});
+
+router.get('/pending', authorize('MANAGER'), async (req, res) => {
+    res.json(await listPendingShifts());
+});
+
+router.post('/approve', authorize('MANAGER'), async (req, res) => {
+    const input = approval.safeParse(req.body);
+    if (!input.success) return res.status(400).json({ message: 'Invalid shift ID' });
+
+    res.json(await approveShift(input.data.shiftId));
 });
 
 module.exports = router;

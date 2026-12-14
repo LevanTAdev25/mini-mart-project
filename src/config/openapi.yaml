@@ -428,6 +428,63 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/shifts/pending:
+    get:
+      tags: [Shifts]
+      summary: List shifts awaiting approval
+      description: Requires MANAGER. Cash amounts are decimal strings.
+      responses:
+        '200':
+          description: Shifts pending approval, ordered by closing time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [shiftId, cashierId, cashierUsername, expected, actual, variance, note, closedAt]
+                  properties:
+                    shiftId: { type: integer, example: 7 }
+                    cashierId: { type: integer, nullable: true, example: 14 }
+                    cashierUsername: { type: string, nullable: true, example: cashier01 }
+                    expected: { type: string, example: '120000.00' }
+                    actual: { type: string, example: '110000.00' }
+                    variance: { type: string, example: '-10000.00' }
+                    note: { type: string, example: Cash short at closing }
+                    closedAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/shifts/approve:
+    post:
+      tags: [Shifts]
+      summary: Approve a shift after reviewing the cash variance
+      description: Requires MANAGER. Changes PENDING_APPROVAL to CLOSED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shiftId]
+              properties:
+                shiftId: { $ref: '#/components/schemas/PositiveInteger' }
+            example: { shiftId: 7 }
+      responses:
+        '200':
+          description: Shift approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shiftId, status]
+                properties:
+                  shiftId: { $ref: '#/components/schemas/PositiveInteger' }
+                  status: { type: string, enum: [CLOSED] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/reports/sales:
     get:
       tags: [Reports]

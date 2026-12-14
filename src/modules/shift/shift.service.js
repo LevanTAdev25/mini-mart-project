@@ -88,4 +88,32 @@ async function closeShift({ shiftId, cashierId, actualCash, note }) {
         client.release();
     }
 }
-module.exports = { openShift, getCurrentShift, closeShift };
+async function listPendingShifts() {
+    const { rows } = await pool.query(
+        `SELECT s.id AS "shiftId", s.cashier_id AS "cashierId", u.username AS "cashierUsername",
+                s.expected_cash AS expected, s.actual_cash AS actual, s.variance, s.note,
+                s.closed_at AS "closedAt"
+         FROM shifts s LEFT JOIN users u ON u.id=s.cashier_id
+         WHERE s.status='PENDING_APPROVAL'
+         ORDER BY s.closed_at, s.id`
+    );
+    return rows;
+}
+
+async function approveShift(shiftId) {
+    const { rows: [shift] } = await pool.query(
+        `UPDATE shifts SET status='CLOSED'
+         WHERE id=$1 AND status='PENDING_APPROVAL'
+         RETURNING id AS "shiftId", status`,
+        [shiftId]
+    );
+    if (shift) return shift;
+
+    const { rowCount } = await pool.query('SELECT id FROM shifts WHERE id=$1', [shiftId]);
+    if (rowCount === 0) {
+        throw Object.assign(new Error('Shift not found'), { status: 404 });
+    }
+    throw Object.assign(new Error('Shift is not pending approval'), { status: 409 });
+}
+
+module.exports = { openShift, getCurrentShift, closeShift, listPendingShifts, approveShift };

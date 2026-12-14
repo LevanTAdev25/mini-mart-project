@@ -106,3 +106,45 @@ test('the current shift lookup uses the ID of the signed-in cashier', async () =
     const empty = await request(app).get(path).set('Authorization', authorizationHeader).expect(200);
     expect(empty.body).toBeNull();
 });
+
+test('a manager can review cash discrepancies and approve a pending shift', async () => {
+    const pending = {
+        shiftId: 7, cashierId: 3, cashierUsername: 'cashier', expected: '120000.00',
+        actual: '110000.00', variance: '-10000.00', note: 'Cash short at closing',
+        closedAt: '2026-12-08T10:00:00.000Z',
+    };
+    const closed = { shiftId: 7, status: 'CLOSED' };
+    pool.query.mockResolvedValueOnce({ rows: [pending] }).mockResolvedValueOnce({ rows: [closed] });
+    const manager = authorization('MANAGER');
+
+    const list = await request(app).get('/api/shifts/pending').set('Authorization', manager).expect(200);
+    expect(list.body).toEqual([pending]);
+    expect(pool.query).toHaveBeenNthCalledWith(1, expect.stringContaining("WHERE s.status='PENDING_APPROVAL'"));
+
+    const approval = await request(app).post('/api/shifts/approve')
+        .set('Authorization', manager).send({ shiftId: 7 }).expect(200);
+    expect(approval.body).toEqual(closed);
+    expect(pool.query).toHaveBeenNthCalledWith(2,
+        expect.stringMatching(/SET status='CLOSED'\s+WHERE id=\$1 AND status='PENDING_APPROVAL'/), [7]);
+});
+
+test.each(['CASHIER', 'ADMIN'])('%s cannot view or approve pending shifts', async role => {
+    const token = authorization(role);
+    await request(app).get('/api/shifts/pending').set('Authorization', token).expect(403);
+    await request(app).post('/api/shifts/approve').set('Authorization', token).send({ shiftId: 7 }).expect(403);
+    expect(pool.query).not.toHaveBeenCalled();
+});
+
+test('shift approval requires authentication and a valid shift ID', async () => {
+    await request(app).post('/api/shifts/approve').send({ shiftId: 7 }).expect(401);
+    await request(app).post('/api/shifts/approve')
+        .set('Authorization', authorization('MANAGER')).send({ shiftId: 0 }).expect(400);
+    expect(pool.query).not.toHaveBeenCalled();
+});
+
+test.each([[0, 404], [1, 409]])('approval handles a failed transition when the shift lookup returns %i rows',
+    async (rowCount, expectedStatus) => {
+        pool.query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rowCount });
+        await request(app).post('/api/shifts/approve')
+            .set('Authorization', authorization('MANAGER')).send({ shiftId: 7 }).expect(expectedStatus);
+    });
