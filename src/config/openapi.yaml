@@ -175,9 +175,10 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/ProductDetails'
                   - type: object
-                    required: [unit]
+                    required: [unit, available_base_qty]
                     properties:
                       unit: { $ref: '#/components/schemas/ProductUnit' }
+                      available_base_qty: { $ref: '#/components/schemas/AvailableBaseQuantity' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -342,7 +343,7 @@ paths:
     post:
       tags: [POS]
       summary: Complete a sale
-      description: Requires CASHIER or MANAGER and an open shift owned by the authenticated user. Payment amounts must add up to the checkout total.
+      description: Requires CASHIER or MANAGER and an open shift owned by the authenticated user. Payment amounts must add up to the checkout total. A sale can use all available stock. If the combined quantity across selling units exceeds available stock, checkout returns 409.
       parameters:
         - name: Idempotency-Key
           in: header
@@ -602,6 +603,11 @@ components:
       type: number
       minimum: 0
       maximum: 9999999999999.99
+    AvailableBaseQuantity:
+      type: integer
+      minimum: 0
+      description: Current sellable stock in the product's base unit, shared across all selling units.
+      example: 10
     ProductDetails:
       type: object
       required: [id, sku, name, base_unit]
@@ -614,8 +620,9 @@ components:
       allOf:
         - $ref: '#/components/schemas/ProductDetails'
         - type: object
-          required: [units]
+          required: [units, available_base_qty]
           properties:
+            available_base_qty: { $ref: '#/components/schemas/AvailableBaseQuantity' }
             units:
               type: array
               items: { $ref: '#/components/schemas/ProductUnit' }

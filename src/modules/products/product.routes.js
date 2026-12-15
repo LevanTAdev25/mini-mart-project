@@ -3,6 +3,7 @@ const { z } = require('zod');
 const pool = require('../../config/db');
 const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/rbac');
+const { sellableBatchCondition } = require('../inventory/inventory.service');
 const { maxAmount, toMoney } = require('../../utils/money');
 
 const id = z.coerce.number().int().min(1).max(2147483647);
@@ -23,13 +24,19 @@ const productChanges = productInput.pick({ sku: true, name: true }).extend({ is_
 const unitChanges = sellingUnit.pick({ unit_name: true, barcode: true, price: true })
     .partial().strict().refine((data) => Object.keys(data).length > 0);
 
+const availableBaseQty = `(
+    SELECT COALESCE(SUM(remaining_qty), 0)::double precision
+    FROM inventory_batches
+    WHERE product_id = p.id AND ${sellableBatchCondition}
+) AS available_base_qty`;
+
 function isCatalogConflict(error) {
     return error.code === '23505' && ['products_sku_key', 'product_units_barcode_key'].includes(error.constraint);
 }
 
 router.get('/', auth, async (req, res) => {
     const { rows } = await pool.query(`
-        SELECT p.id, p.sku, p.name, p.base_unit,
+        SELECT p.id, p.sku, p.name, p.base_unit, ${availableBaseQty},
             COALESCE(
                 json_agg(json_build_object(
                     'id', u.id, 'unit_name', u.unit_name,
@@ -57,7 +64,7 @@ router.post('/', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
         await client.query('BEGIN');
         const { rows: [product] } = await client.query(
             `INSERT INTO products(sku, name, base_unit) VALUES ($1,$2,$3)
-             RETURNING id, sku, name, base_unit`,
+             RETURNING id, sku, name, base_unit, 0 AS available_base_qty`,
             [sku, name, base_unit]
         );
         product.units = [];
@@ -87,7 +94,7 @@ router.get('/barcode/:barcode', auth, async (req, res) => {
     if (!barcode.success) return res.status(400).json({ message: 'Mã vạch không hợp lệ.' });
 
     const { rows: [match] } = await pool.query(
-        `SELECT p.id, p.sku, p.name, p.base_unit,
+        `SELECT p.id, p.sku, p.name, p.base_unit, ${availableBaseQty},
                 json_build_object('id', u.id, 'unit_name', u.unit_name,
                     'conversion_rate', u.conversion_rate, 'barcode', u.barcode, 'price', u.price::text) AS unit
          FROM product_units u JOIN products p ON p.id=u.product_id

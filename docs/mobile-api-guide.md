@@ -101,6 +101,7 @@ Phản hồi `200`
     "sku": "NUOC500",
     "name": "Nước suối 500 ml",
     "base_unit": "chai",
+    "available_base_qty": 10,
     "units": [
       {
         "id": 3,
@@ -116,6 +117,8 @@ Phản hồi `200`
 
 - `id` ở cấp sản phẩm là `productId` dùng để nhập hàng.
 - `units[].id` là `unit_id` dùng khi bán. `conversion_rate` là số đơn vị cơ sở trong một đơn vị bán. Ví dụ một lốc gồm sáu chai có hệ số `6`.
+- `available_base_qty` là số lượng còn bán được tính theo `base_unit`. Hàng hết hạn hoặc thuộc lô đã ngưng bán không được tính. Nếu sản phẩm hết hàng, giá trị là `0`.
+- Khi thêm vào giỏ, cộng `qty × conversion_rate` của tất cả các dòng cùng sản phẩm và cho phép tổng bằng `available_base_qty`. Ví dụ, nếu còn 10 chai và giỏ đã có một lốc 6 chai, có thể thêm tối đa 4 chai lẻ.
 - `price` là chuỗi thập phân. `barcode` có thể là `null` và `units` có thể là `[]`.
 - Nếu danh sách là `[]`, dùng tài khoản `ADMIN` hoặc `MANAGER` để tạo sản phẩm đầu tiên.
 
@@ -139,7 +142,7 @@ Gửi ít nhất một đơn vị bán. Giá nhập vào là số JSON từ `0` 
 
 ### Tra cứu mã vạch và cập nhật sản phẩm
 
-- `GET /api/products/barcode/8931234567890` trả `id`, `sku`, `name`, `base_unit` và đối tượng `unit` có cấu trúc giống một phần tử trong `units`. Dùng `unit.id` làm `unit_id` khi thanh toán. API trả `404` khi không tìm thấy mã hoặc sản phẩm đã ngừng bán.
+- `GET /api/products/barcode/8931234567890` trả `id`, `sku`, `name`, `base_unit`, `available_base_qty` và đối tượng `unit` có cấu trúc giống một phần tử trong `units`. Dùng `unit.id` làm `unit_id` khi thanh toán. API trả `404` khi không tìm thấy mã hoặc sản phẩm đã ngừng bán.
 - `PATCH /api/products/{productId}` nhận các trường cần đổi trong `sku`, `name`, `is_active`. Gửi `{"is_active":false}` để ngừng bán hoặc `true` để mở bán lại. Phản hồi chứa `id`, `sku`, `name`, `base_unit` và `is_active`.
 - `PATCH /api/products/{productId}/units/{unitId}` nhận các trường cần đổi trong `unit_name`, `barcode`, `price`. Gửi `{"price":11000}` để đổi giá bán cho giao dịch mới hoặc `{"barcode":null}` để bỏ mã vạch. Phản hồi là đơn vị vừa cập nhật.
 
@@ -208,6 +211,7 @@ Phản hồi là `200` với body `null` nếu tài khoản chưa có ca mở.
 - `unit_id` và `qty` là số nguyên dương. `qty` tính theo đơn vị bán đã chọn. Các đơn vị bán thuộc cùng sản phẩm dùng chung tồn kho.
 - `method` nhận `CASH`, `BANK` hoặc `MIXED`. `amount` là số JSON từ `0` đến `9999999999999.99`. Backend lấy giá bán từ danh mục rồi đối chiếu tổng các khoản thanh toán theo hai chữ số thập phân. Nếu tiền thanh toán thiếu hoặc thừa, API trả `400`.
 - Backend tự chọn lô còn bán được theo hạn dùng gần nhất trước, sau đó mới đến lô không có hạn dùng.
+- Số tồn có thể thay đổi trong lúc giỏ đang mở. Backend kiểm tra lại khi chốt đơn. Nếu số lượng vượt tồn, API trả `409`. Tải lại tồn kho để cập nhật giới hạn trong giỏ.
 
 Phản hồi `201`
 

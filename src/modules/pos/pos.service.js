@@ -1,5 +1,6 @@
 const { createHash, randomBytes } = require('node:crypto');
 const pool = require('../../config/db');
+const { sellableBatchCondition } = require('../inventory/inventory.service');
 const { allocateFEFO } = require('../../utils/fefo');
 const { fromCents, maxCents, toCents, toMoney } = require('../../utils/money');
 
@@ -73,8 +74,7 @@ async function checkout({ cashierId, shiftId, items, payments, idempotencyKey })
             `SELECT id, product_id, remaining_qty, import_price, expiry_date
              FROM inventory_batches
              WHERE product_id = ANY($1::int[])
-               AND remaining_qty > 0 AND status='ACTIVE'
-               AND (expiry_date IS NULL OR expiry_date > CURRENT_DATE)
+               AND ${sellableBatchCondition}
              ORDER BY product_id, expiry_date ASC NULLS LAST, id
              FOR UPDATE`,
             [lines.map(({ unit }) => unit.product_id)]

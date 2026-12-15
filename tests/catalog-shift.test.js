@@ -27,7 +27,7 @@ afterAll(() => {
 
 test('a manager can create a product with its selling unit', async () => {
     const unit = { id: 8, unit_name: 'bottle', conversion_rate: 1, barcode: null, price: '10000.00' };
-    const created = { id: 3, sku: product.sku, name: product.name, base_unit: product.base_unit };
+    const created = { id: 3, sku: product.sku, name: product.name, base_unit: product.base_unit, available_base_qty: 0 };
     const client = {
         query: jest.fn().mockResolvedValueOnce({})
             .mockResolvedValueOnce({ rows: [created] })
@@ -85,12 +85,24 @@ test('a manager can stop selling a product without deleting it', async () => {
 });
 
 test('a cashier can look up an active selling unit by barcode', async () => {
-    const match = { id: 3, unit: { id: 8, barcode: '000123' } };
+    const match = { id: 3, available_base_qty: 12, unit: { id: 8, barcode: '000123' } };
     pool.query.mockResolvedValueOnce({ rows: [match] });
     const response = await request(app).get('/api/products/barcode/000123')
         .set('Authorization', authorization('CASHIER')).expect(200);
     expect(response.body).toEqual(match);
     expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('p.is_active=TRUE'), ['000123']);
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('AS available_base_qty'), ['000123']);
+});
+
+test('the catalog returns available stock for products, including those out of stock', async () => {
+    const rows = [
+        { id: 3, available_base_qty: 12, units: [{ id: 8, conversion_rate: 1 }, { id: 9, conversion_rate: 6 }] },
+        { id: 4, available_base_qty: 0, units: [{ id: 10, conversion_rate: 1 }] },
+    ];
+    pool.query.mockResolvedValueOnce({ rows });
+
+    await request(app).get('/api/products').set('Authorization', authorization('CASHIER')).expect(200, rows);
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('COALESCE(SUM(remaining_qty), 0)'));
 });
 
 test('the current shift lookup uses the ID of the signed-in cashier', async () => {

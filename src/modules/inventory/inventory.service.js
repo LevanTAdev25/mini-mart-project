@@ -1,6 +1,9 @@
 // src/modules/inventory/inventory.service.js
 const pool = require('../../config/db');
 
+const sellableBatchCondition = `remaining_qty > 0 AND status='ACTIVE'
+    AND (expiry_date IS NULL OR expiry_date > CURRENT_DATE)`;
+
 async function importBatch({ productId, batchCode, importPrice, mfgDate, expDate, qty, userId }) {
     const client = await pool.connect();
     try {
@@ -31,4 +34,4 @@ async function importBatch({ productId, batchCode, importPrice, mfgDate, expDate
         client.release();
     }
 }
-module.exports = { importBatch };
+module.exports = { importBatch, sellableBatchCondition };

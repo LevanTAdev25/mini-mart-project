@@ -66,6 +66,25 @@ test('repeated cart lines cannot allocate more than the available stock', async 
     expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
 });
 
+test('checkout can use all available stock across selling units', async () => {
+    const items = [{ unit_id: 1, qty: 2 }, { unit_id: 2, qty: 1 }];
+    const payments = [{ method: 'CASH', amount: 0.4 }];
+
+    await expect(checkout({ ...request, items, payments })).resolves.toMatchObject({ total: 0.4 });
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE inventory_batches'), [0, 10]);
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE inventory_batches'), [0, 11]);
+    expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+});
+
+test('checkout rejects a cart that exceeds stock by one base unit', async () => {
+    const items = [{ unit_id: 1, qty: 3 }, { unit_id: 2, qty: 1 }];
+    const payments = [{ method: 'CASH', amount: 0.5 }];
+
+    await expect(checkout({ ...request, items, payments })).rejects.toMatchObject({ status: 409 });
+    expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO orders'), expect.anything());
+    expect(client.query).toHaveBeenLastCalledWith('ROLLBACK');
+});
+
 test('a retry returns the saved sale before checking whether the shift is still open', async () => {
     const { shiftId, items, payments } = request;
     const fingerprint = createHash('sha256').update(JSON.stringify({ shiftId, items, payments })).digest('hex');
