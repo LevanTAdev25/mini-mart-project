@@ -2,13 +2,19 @@
 const pool = require('../../config/db');
 const { fromCents, maxCents, toCents, toMoney } = require('../../utils/money');
 
+const cashRevenueForShift = (shiftIdExpression) => `
+    SELECT COALESCE(SUM(p.amount),0) AS cash_revenue
+    FROM payments p JOIN orders o ON o.id=p.order_id
+    WHERE o.shift_id=${shiftIdExpression} AND p.method='CASH'`;
+
 async function getCurrentShift(cashierId) {
     const { rows: [shift] } = await pool.query(
-        `SELECT id AS "shiftId", opening_cash AS "openingCash", opened_at AS "openedAt"
-         FROM shifts WHERE cashier_id=$1 AND status='OPEN'`,
+        `SELECT s.id AS "shiftId", s.opening_cash AS "openingCash", s.opened_at AS "openedAt",
+                s.opening_cash + (${cashRevenueForShift('s.id')}) AS "expectedCash"
+         FROM shifts s WHERE s.cashier_id=$1 AND s.status='OPEN'`,
         [cashierId]
     );
-    return shift ? { ...shift, openingCash: Number(shift.openingCash) } : null;
+    return shift ? { ...shift, openingCash: Number(shift.openingCash), expectedCash: Number(shift.expectedCash) } : null;
 }
 
 async function openShift(cashierId, openingCash) {
@@ -43,13 +49,7 @@ async function closeShift({ shiftId, cashierId, actualCash, note }) {
         }
         const shift = s.rows[0];
 
-        // Doanh thu tiền mặt trong ca
-        const rev = await client.query(
-            `SELECT COALESCE(SUM(p.amount),0) AS cash_revenue
-         FROM payments p JOIN orders o ON o.id=p.order_id
-        WHERE o.shift_id=$1 AND p.method='CASH'`,
-            [shiftId]
-        );
+        const rev = await client.query(cashRevenueForShift('$1'), [shiftId]);
 
         const expectedCents = toCents(shift.opening_cash) + toCents(rev.rows[0].cash_revenue);
         const actualCents = toCents(actualCash);

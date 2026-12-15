@@ -303,10 +303,14 @@ paths:
               schema:
                 type: object
                 nullable: true
-                required: [shiftId, openingCash, openedAt]
+                required: [shiftId, openingCash, expectedCash, openedAt]
                 properties:
                   shiftId: { $ref: '#/components/schemas/PositiveInteger' }
                   openingCash: { $ref: '#/components/schemas/Amount' }
+                  expectedCash:
+                    type: number
+                    description: Opening cash plus the sum of committed CASH payments for this shift.
+                    example: 155000
                   openedAt: { type: string, format: date-time }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }

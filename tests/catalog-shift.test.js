@@ -106,17 +106,47 @@ test('the catalog returns available stock for products, including those out of s
 });
 
 test('the current shift lookup uses the ID of the signed-in cashier', async () => {
-    const shift = { shiftId: 7, openingCash: '2000.00', openedAt: '2026-12-08T02:00:00.000Z' };
+    const shift = { shiftId: 7, openingCash: '2000.00', expectedCash: '2000.00', openedAt: '2026-12-08T02:00:00.000Z' };
     pool.query.mockResolvedValueOnce({ rows: [shift] }).mockResolvedValueOnce({ rows: [] });
 
     const path = '/api/shifts/current?cashierId=99';
     const authorizationHeader = authorization('CASHIER');
     const response = await request(app).get(path).set('Authorization', authorizationHeader).expect(200);
-    expect(response.body).toEqual({ ...shift, openingCash: 2000 });
+    expect(response.body).toEqual({ ...shift, openingCash: 2000, expectedCash: 2000 });
     expect(pool.query).toHaveBeenCalledWith(expect.stringContaining("status='OPEN'"), [14]);
 
     const empty = await request(app).get(path).set('Authorization', authorizationHeader).expect(200);
     expect(empty.body).toBeNull();
+});
+
+test.each([
+    ['cash', '55000.00', 155000],
+    ['bank transfer', '0', 100000],
+    ['split cash and bank transfer', '20000.00', 120000],
+])('current shift and close shift agree for a %s sale', async (_method, cashRevenue, expectedCash) => {
+    const openedAt = '2026-12-08T02:00:00.000Z';
+    pool.query.mockResolvedValueOnce({
+        rows: [{ shiftId: 7, openingCash: '100000.00', expectedCash: expectedCash.toFixed(2), openedAt }],
+    });
+    const client = {
+        query: jest.fn().mockResolvedValueOnce({})
+            .mockResolvedValueOnce({ rowCount: 1, rows: [{ opening_cash: '100000.00' }] })
+            .mockResolvedValueOnce({ rows: [{ cash_revenue: cashRevenue }] })
+            .mockResolvedValue({}),
+        release: jest.fn(),
+    };
+    pool.connect.mockResolvedValueOnce(client);
+    const token = authorization('CASHIER');
+
+    await request(app).get('/api/shifts/current').set('Authorization', token)
+        .expect(200, { shiftId: 7, openingCash: 100000, expectedCash, openedAt });
+    await request(app).post('/api/shifts/close').set('Authorization', token)
+        .send({ shiftId: 7, actualCash: expectedCash })
+        .expect(200, { expected: expectedCash, actual: expectedCash, variance: 0 });
+
+    const [closeCashQuery] = client.query.mock.calls[2];
+    expect(closeCashQuery).toContain("WHERE o.shift_id=$1 AND p.method='CASH'");
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining(closeCashQuery.replace('$1', 's.id')), [14]);
 });
 
 test('cashier history defaults to all statuses and only their own shifts', async () => {

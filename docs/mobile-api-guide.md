@@ -187,10 +187,10 @@ Phản hồi `201`
 
 ### Lấy lại ca đang mở
 
-`GET /api/shifts/current` trả ca đang mở của tài khoản đang đăng nhập. App có thể gọi khi khởi động lại hoặc sau khi mở ca nhận `409`.
+`GET /api/shifts/current` trả ca đang mở của tài khoản đang đăng nhập. App có thể gọi khi khởi động lại, sau khi mở ca nhận `409` hoặc khi vào màn hình **Đóng ca** để lấy `expectedCash` mới nhất. Giá trị này bằng tiền đầu ca cộng tổng các khoản thanh toán `CASH` đã ghi nhận thành công của ca đó. Ví dụ với một đơn thanh toán 55.000 ₫ bằng tiền mặt:
 
 ```json
-{ "shiftId": 1, "openingCash": 100000, "openedAt": "2026-12-08T02:00:00.000Z" }
+{ "shiftId": 1, "openingCash": 100000, "expectedCash": 155000, "openedAt": "2026-12-08T02:00:00.000Z" }
 ```
 
 Phản hồi là `200` với body `null` nếu tài khoản chưa có ca mở.
