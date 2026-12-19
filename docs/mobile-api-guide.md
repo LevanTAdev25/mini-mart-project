@@ -22,6 +22,7 @@ Các yêu cầu `POST` gửi JSON với `Content-Type: application/json`. Các A
 | `POST /api/auth/refresh` | Refresh token hợp lệ | `200` |
 | `POST /api/users` | `ADMIN` | `201` |
 | `GET /api/products` | Có access token hợp lệ | `200` |
+| `GET /api/products?is_active=false` | `ADMIN`, `MANAGER` | `200` |
 | `POST /api/products` | `ADMIN`, `MANAGER` | `201` |
 | `GET /api/products/barcode/{barcode}` | Có access token hợp lệ | `200` |
 | `PATCH /api/products/{productId}` | `ADMIN`, `MANAGER` | `200` |
@@ -91,6 +92,10 @@ Tên đăng nhập đã tồn tại trả `409`. Tài khoản mới dùng `POST 
 ### Lấy danh sách sản phẩm
 
 `GET /api/products` trả danh sách sản phẩm đang hoạt động cùng các đơn vị bán. Yêu cầu này không có body hay tham số phân trang.
+
+Bỏ qua `is_active` hoặc truyền `true` để xem sản phẩm đang bán. Chỉ `ADMIN` và `MANAGER` được truyền `false` để xem sản phẩm ngừng bán. Các vai trò khác nhận `403` khi yêu cầu danh sách này. Giá trị khác hoặc tham số lặp lại sẽ trả về `400`.
+
+Để mở bán lại, lấy `id` từ danh sách ngừng bán rồi gửi `PATCH /api/products/{id}` với body `{"is_active":true}`.
 
 Phản hồi `200`
 

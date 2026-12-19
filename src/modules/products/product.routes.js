@@ -34,7 +34,18 @@ function isCatalogConflict(error) {
     return error.code === '23505' && ['products_sku_key', 'product_units_barcode_key'].includes(error.constraint);
 }
 
-router.get('/', auth, async (req, res) => {
+const activeFilter = z.enum(['true', 'false']).default('true');
+const requireManager = authorize('ADMIN', 'MANAGER');
+
+function filterCatalog(req, res, next) {
+    const filter = activeFilter.safeParse(req.query.is_active);
+    if (!filter.success) return res.status(400).json({ message: 'is_active phải là true hoặc false.' });
+    res.locals.isActive = filter.data === 'true';
+    if (!res.locals.isActive) return requireManager(req, res, next);
+    next();
+}
+
+router.get('/', auth, filterCatalog, async (req, res) => {
     const { rows } = await pool.query(`
         SELECT p.id, p.sku, p.name, p.base_unit, ${availableBaseQty},
             COALESCE(
@@ -47,10 +58,10 @@ router.get('/', auth, async (req, res) => {
             ) AS units
         FROM products p
         LEFT JOIN product_units u ON u.product_id = p.id
-        WHERE p.is_active = TRUE
+        WHERE p.is_active = $1
         GROUP BY p.id
         ORDER BY p.id
-    `);
+    `, [res.locals.isActive]);
     res.json(rows);
 });
 

@@ -106,7 +106,12 @@ paths:
   /api/products:
     get:
       tags: [Products]
-      summary: List active products and selling units
+      summary: List products and selling units by active status
+      parameters:
+        - in: query
+          name: is_active
+          description: Only ADMIN and MANAGER can request inactive products (false).
+          schema: { type: boolean, default: true }
       responses:
         '200':
           description: Product array
@@ -115,7 +120,9 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Product' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Products]
       summary: Create a product with its selling units

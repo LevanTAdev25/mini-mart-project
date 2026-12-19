@@ -102,7 +102,27 @@ test('the catalog returns available stock for products, including those out of s
     pool.query.mockResolvedValueOnce({ rows });
 
     await request(app).get('/api/products').set('Authorization', authorization('CASHIER')).expect(200, rows);
-    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('COALESCE(SUM(remaining_qty), 0)'));
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('COALESCE(SUM(remaining_qty), 0)'), [true]);
+});
+
+test.each([['CASHIER', true], ['ADMIN', false], ['MANAGER', false]])('%s can list products with is_active=%s', async (role, active) => {
+    const rows = [{ id: 3, units: [] }];
+    pool.query.mockResolvedValueOnce({ rows });
+    await request(app).get('/api/products').query({ is_active: active })
+        .set('Authorization', authorization(role)).expect(200, rows);
+    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('WHERE p.is_active = $1'), [active]);
+});
+
+test('a cashier cannot list inactive products', async () => {
+    await request(app).get('/api/products?is_active=false')
+        .set('Authorization', authorization('CASHIER')).expect(403);
+    expect(pool.query).not.toHaveBeenCalled();
+});
+
+test.each(['all', '', 'true&is_active=false'])('rejects invalid is_active=%s', async (value) => {
+    await request(app).get('/api/products?is_active=' + value)
+        .set('Authorization', authorization('MANAGER')).expect(400);
+    expect(pool.query).not.toHaveBeenCalled();
 });
 
 test('the current shift lookup uses the ID of the signed-in cashier', async () => {
