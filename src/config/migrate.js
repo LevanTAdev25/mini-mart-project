@@ -146,6 +146,9 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 
 CREATE INDEX IF NOT EXISTS orders_shift_id ON orders(shift_id);
+CREATE INDEX IF NOT EXISTS orders_history_idx ON orders(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS orders_cashier_history_idx ON orders(cashier_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS order_items_order_id ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS orders_completed_created_idx ON orders(created_at) WHERE status = 'COMPLETED';
 CREATE INDEX IF NOT EXISTS payments_order_id ON payments(order_id);
 `;

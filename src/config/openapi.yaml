@@ -350,6 +350,89 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/orders:
+    get:
+      tags: [Orders]
+      summary: List orders, newest first
+      description: CASHIER sees their own orders. MANAGER and ADMIN see all orders. Both date bounds are optional and inclusive in Asia/Ho_Chi_Minh.
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 2147483647, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Order history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows, page, pageSize, hasMore]
+                properties:
+                  rows:
+                    type: array
+                    items: { $ref: '#/components/schemas/OrderSummary' }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  hasMore: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/orders/{id}:
+    get:
+      tags: [Orders]
+      summary: Get order items and payments
+      description: CASHIER sees their own orders. MANAGER and ADMIN see all orders. Names come from the current catalog and prices from checkout.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Positive BIGINT orderId returned by checkout
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$', example: '42' }
+      responses:
+        '200':
+          description: Order details
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OrderSummary'
+                  - type: object
+                    required: [items, payments]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            productId: { type: integer, nullable: true }
+                            productName: { type: string, nullable: true }
+                            unitId: { type: integer, nullable: true }
+                            unitName: { type: string, nullable: true }
+                            qty: { type: integer }
+                            baseQty: { type: integer }
+                            unitPrice: { type: string, example: '10000.00' }
+                            lineTotal: { type: string, example: '20000.00' }
+                      payments:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            method: { type: string, example: CASH }
+                            amount: { type: string, example: '20000.00' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Order does not exist or belongs to another cashier
   /api/pos/checkout:
     post:
       tags: [POS]
@@ -605,6 +688,19 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    OrderSummary:
+      type: object
+      required: [orderId, orderCode, createdAt, cashierId, shiftId, status, subtotal, discountTotal, total]
+      properties:
+        orderId: { type: string, example: '42' }
+        orderCode: { type: string, example: ORD42 }
+        createdAt: { type: string, format: date-time, nullable: true }
+        cashierId: { type: integer, nullable: true }
+        shiftId: { type: integer, nullable: true }
+        status: { type: string, nullable: true, example: COMPLETED }
+        subtotal: { type: string, example: '20000.00' }
+        discountTotal: { type: string, example: '0.00' }
+        total: { type: string, example: '20000.00' }
     PositiveInteger:
       type: integer
       format: int32
