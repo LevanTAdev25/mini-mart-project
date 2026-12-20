@@ -32,6 +32,8 @@ Các yêu cầu `POST` gửi JSON với `Content-Type: application/json`. Các A
 | `GET /api/shifts/history` | `CASHIER`, `MANAGER` | `200` |
 | `POST /api/shifts/open` | `CASHIER`, `MANAGER` | `201` |
 | `POST /api/pos/checkout` | `CASHIER`, `MANAGER` | `201` |
+| `GET /api/orders` | `CASHIER`, `MANAGER`, `ADMIN` | `200` |
+| `GET /api/orders/{id}` | `CASHIER`, `MANAGER`, `ADMIN` | `200` |
 | `POST /api/shifts/close` | `CASHIER`, `MANAGER` | `200` |
 | `GET /api/shifts/pending` | `MANAGER` | `200` |
 | `POST /api/shifts/approve` | `MANAGER` | `200` |
@@ -227,6 +229,35 @@ Phản hồi `201`
 `orderId` là chuỗi, còn `total` là số. App nên dùng `total` trả về để hiển thị kết quả bán hàng.
 
 Gửi header `Idempotency-Key` với một UUID mới cho mỗi giao dịch. Khi gửi lại, giữ nguyên tài khoản, payload và key. Backend lưu key cùng đơn trong PostgreSQL. Các yêu cầu đồng thời có cùng key và payload trả về cùng đơn hàng. Dùng lại key với payload khác trả `409`. Bỏ qua header sẽ khiến mỗi yêu cầu được xử lý như một giao dịch mới.
+
+### Lịch sử và chi tiết hóa đơn
+
+`CASHIER` chỉ xem được đơn do mình bán. `MANAGER` và `ADMIN` xem được tất cả đơn. Có thể tra cứu cả khi đã đóng ca.
+
+`GET /api/orders?from=2026-12-19&to=2026-12-19&page=1&pageSize=20`
+
+Ví dụ trên lấy hóa đơn trong ngày 19/12 theo giờ Việt Nam. Có thể bỏ một hoặc cả hai mốc ngày. API tính cả ngày đầu và ngày cuối, trả `400` nếu ngày sai định dạng `YYYY-MM-DD`, không tồn tại hoặc `from` sau `to`.
+
+Kết quả gồm `rows` (mới nhất trước), `page` (mặc định 1), `pageSize` (mặc định 20, tối đa 100) và `hasMore`. Nếu `hasMore` là `true`, tăng `page` thêm 1 và giữ nguyên bộ lọc. Trang không có đơn trả về `rows: []`.
+
+`GET /api/orders/42`
+
+Dùng chuỗi `orderId` từ checkout hoặc từ `rows` để xem chi tiết. API trả `400` nếu ID không hợp lệ, `404` nếu đơn không tồn tại hoặc nằm ngoài quyền xem. Mỗi phần tử trong `rows` có cùng các trường như ví dụ dưới đây, trừ `items` và `payments`.
+
+```json
+{
+  "orderId": "42", "orderCode": "ORD42", "createdAt": "2026-12-19T03:00:00.000Z",
+  "cashierId": 14, "shiftId": 7, "status": "COMPLETED",
+  "subtotal": "20000.00", "discountTotal": "0.00", "total": "20000.00",
+  "items": [
+    { "productId": 1, "productName": "Nước suối", "unitId": 2, "unitName": "chai",
+      "qty": 2, "baseQty": 2, "unitPrice": "10000.00", "lineTotal": "20000.00" }
+  ],
+  "payments": [{ "method": "CASH", "amount": "20000.00" }]
+}
+```
+
+Hai API tra cứu trả tiền dưới dạng chuỗi thập phân. Đơn giá và thành tiền được lưu lúc bán. Tên sản phẩm và đơn vị lấy từ danh mục hiện tại nên có thể thay đổi sau khi bán.
 
 ### Đóng ca
 
