@@ -54,15 +54,15 @@ test('GET /api/inventory/batches filters expiring batches and paginates', async 
 });
 
 test('GET /api/inventory/low-stock returns active products at or below threshold', async () => {
-    prisma.product.findMany.mockResolvedValueOnce([
-        { id: 1, sku: 'W1', name: 'Water', baseUnit: 'bottle', minStockThreshold: 10, batches: [{ remainingQty: 6 }] },
-        { id: 2, sku: 'M1', name: 'Milk', baseUnit: 'box', minStockThreshold: 5, batches: [{ remainingQty: 12 }] },
-    ]);
+    const lowStockRows = [
+        { id: 1, sku: 'W1', name: 'Water', base_unit: 'bottle', min_stock_threshold: 10, available_base_qty: 6 },
+    ];
+    prisma.$queryRaw.mockResolvedValueOnce(lowStockRows);
     const res = await request(app).get('/api/inventory/low-stock')
         .set('Authorization', authHeader()).expect(200);
-    expect(res.body).toEqual([
-        { id: 1, sku: 'W1', name: 'Water', base_unit: 'bottle', min_stock_threshold: 10, available_base_qty: 6 },
-    ]);
+    expect(res.body).toEqual(lowStockRows);
+    const [strings] = prisma.$queryRaw.mock.calls[0];
+    expect(strings.join('?')).toContain('HAVING COALESCE(SUM(b.remaining_qty), 0) <= p.min_stock_threshold');
 });
 
 test('POST /api/inventory/adjust validates direction, prevents negative stock, and writes EXPIRED on zero write-off', async () => {

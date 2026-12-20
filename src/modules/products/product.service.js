@@ -1,6 +1,9 @@
 const prisma = require('../../config/prisma');
+const { cached, bumpCache } = require('../../config/cache');
 const { sellableBatchWhere } = require('../inventory/inventory.service');
 const { toMoney } = require('../../utils/money');
+
+const CATALOG_TTL = 600;
 
 const formatUnit = (unit) => ({
     id: unit.id,
@@ -10,8 +13,6 @@ const formatUnit = (unit) => ({
     price: toMoney(unit.price),
 });
 
-const sumAvailableQty = (batches) => batches.reduce((sum, batch) => sum + batch.remainingQty, 0);
-
 function isCatalogConflict(error) {
     if (error?.code !== 'P2002') return false;
     const target = error.meta?.target;
@@ -20,22 +21,33 @@ function isCatalogConflict(error) {
 }
 
 async function listProducts(isActive) {
-    const products = await prisma.product.findMany({
-        where: { isActive },
-        orderBy: { id: 'asc' },
-        include: {
-            units: { orderBy: { id: 'asc' } },
-            batches: { where: sellableBatchWhere(), select: { remainingQty: true } },
-        },
+    const products = await cached('catalog', `products:list:${isActive}`, CATALOG_TTL, async () => {
+        const rows = await prisma.product.findMany({
+            where: { isActive },
+            orderBy: { id: 'asc' },
+            include: { units: { orderBy: { id: 'asc' } } },
+        });
+        return rows.map((product) => ({
+            id: product.id,
+            sku: product.sku,
+            name: product.name,
+            base_unit: product.baseUnit,
+            min_stock_threshold: product.minStockThreshold ?? 0,
+            units: product.units.map(formatUnit),
+        }));
     });
+
+    const stockRows = products.length > 0
+        ? await prisma.inventoryBatch.groupBy({
+            by: ['productId'],
+            where: { ...sellableBatchWhere(), productId: { in: products.map((p) => p.id) } },
+            _sum: { remainingQty: true },
+        })
+        : [];
+    const stockByProduct = new Map(stockRows.map((row) => [row.productId, row._sum.remainingQty ?? 0]));
     return products.map((product) => ({
-        id: product.id,
-        sku: product.sku,
-        name: product.name,
-        base_unit: product.baseUnit,
-        min_stock_threshold: product.minStockThreshold ?? 0,
-        available_base_qty: sumAvailableQty(product.batches),
-        units: product.units.map(formatUnit),
+        ...product,
+        available_base_qty: stockByProduct.get(product.id) ?? 0,
     }));
 }
 
@@ -58,6 +70,7 @@ async function createProduct({ sku, name, base_unit, min_stock_threshold = 0, un
             },
             include: { units: { orderBy: { id: 'asc' } } },
         });
+        await bumpCache('catalog', 'inventory');
         return {
             id: created.id,
             sku: created.sku,
@@ -76,28 +89,31 @@ async function createProduct({ sku, name, base_unit, min_stock_threshold = 0, un
 }
 
 async function getProductByBarcode(barcode) {
-    const match = await prisma.productUnit.findFirst({
-        where: { barcode, product: { isActive: true } },
-        include: {
-            product: {
-                include: {
-                    batches: { where: sellableBatchWhere(), select: { remainingQty: true } },
-                },
+    const meta = await cached('catalog', `products:barcode:${barcode}`, CATALOG_TTL, async () => {
+        const match = await prisma.productUnit.findFirst({
+            where: { barcode, product: { isActive: true } },
+            include: {
+                product: { select: { id: true, sku: true, name: true, baseUnit: true, minStockThreshold: true } },
             },
-        },
+        });
+        if (!match) {
+            throw Object.assign(new Error('Không tìm thấy sản phẩm đang kinh doanh.'), { status: 404 });
+        }
+        return {
+            id: match.product.id,
+            sku: match.product.sku,
+            name: match.product.name,
+            base_unit: match.product.baseUnit,
+            min_stock_threshold: match.product.minStockThreshold ?? 0,
+            unit: formatUnit(match),
+        };
     });
-    if (!match) {
-        throw Object.assign(new Error('Không tìm thấy sản phẩm đang kinh doanh.'), { status: 404 });
-    }
-    return {
-        id: match.product.id,
-        sku: match.product.sku,
-        name: match.product.name,
-        base_unit: match.product.baseUnit,
-        min_stock_threshold: match.product.minStockThreshold ?? 0,
-        available_base_qty: sumAvailableQty(match.product.batches),
-        unit: formatUnit(match),
-    };
+
+    const agg = await prisma.inventoryBatch.aggregate({
+        where: { productId: meta.id, ...sellableBatchWhere() },
+        _sum: { remainingQty: true },
+    });
+    return { ...meta, available_base_qty: agg._sum.remainingQty ?? 0 };
 }
 
 async function updateProduct(productId, { sku, name, is_active, min_stock_threshold }) {
@@ -113,6 +129,7 @@ async function updateProduct(productId, { sku, name, is_active, min_stock_thresh
             data,
             select: { id: true, sku: true, name: true, baseUnit: true, minStockThreshold: true, isActive: true },
         });
+        await bumpCache('catalog', 'inventory', 'reports');
         return {
             id: product.id,
             sku: product.sku,
@@ -148,6 +165,7 @@ async function addProductUnit(productId, unit) {
             },
             select: { id: true, unitName: true, conversionRate: true, barcode: true, price: true },
         });
+        await bumpCache('catalog');
         return formatUnit(created);
     } catch (error) {
         if (isCatalogConflict(error)) {
@@ -170,6 +188,7 @@ async function updateProductUnit(productId, unitId, changes) {
             data,
             select: { id: true, unitName: true, conversionRate: true, barcode: true, price: true },
         });
+        await bumpCache('catalog');
         return formatUnit(unit);
     } catch (error) {
         if (error?.code === 'P2025') {

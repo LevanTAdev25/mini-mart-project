@@ -1,12 +1,41 @@
 # Mini Mart Backend
 
-REST API cho danh mục sản phẩm, nhập lô, bán hàng theo hạn dùng và quản lý ca thu ngân.
+REST API (Express 5 + Prisma + PostgreSQL + Redis/BullMQ) cho quản lý tài khoản, danh mục sản phẩm, kho theo hạn dùng (FEFO), bán hàng, ca thu ngân, hoàn trả hóa đơn và báo cáo doanh thu.
 
 ## Chạy trên máy phát triển
 
 1. Cài Node.js và Docker Compose. Dự án đã được kiểm tra với Node.js 24.
-2. Nếu chưa có `.env`, sao chép `.env.example` thành `.env`. Đặt hai JWT secret khác nhau, điền `SEED_PASSWORD`, và đặt `DATABASE_URL` (ví dụ `postgresql://admin:secret@127.0.0.1:5432/minimart?schema=public`) khớp với các biến `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`.
-3. Chạy các lệnh sau tại thư mục gốc dự án.
+2. Tạo file `.env` tại thư mục gốc với các biến môi trường cần thiết:
+
+   ```env
+   PORT=3000
+
+   # Database (Prisma)
+   DATABASE_URL="postgresql://admin:secret@127.0.0.1:5432/minimart?schema=public"
+   POSTGRES_USER=admin
+   POSTGRES_PASSWORD=secret
+   POSTGRES_DB=minimart
+
+   # Redis (BullMQ jobs + cache)
+   REDIS_HOST=localhost
+   REDIS_PORT=6379
+
+   # Auth (access token JWT; refresh token lưu SHA-256 hash trong PostgreSQL)
+   JWT_SECRET=thay_bang_chuoi_bi_mat_manh
+   JWT_EXPIRES=15m
+
+   # CORS (tùy chọn, phân tách bằng dấu phẩy; để trống sẽ mở cho dev)
+   # CORS_ORIGIN=http://localhost:5173
+
+   # Seed accounts (tùy chọn; mặc định admin / 123456 chỉ dùng cho dev)
+   SEED_ADMIN_USERNAME=admin
+   SEED_ADMIN_PASSWORD=thay_mat_khau_manh
+   # SEED_USERNAME=minimart_manager
+   # SEED_PASSWORD=thay_mat_khau_manh
+   # SEED_ROLE=MANAGER
+   ```
+
+3. Chạy các lệnh sau tại thư mục gốc dự án (trên Windows, dùng `npm.cmd` nếu PowerShell chặn `npm.ps1`):
 
    ```sh
    docker compose up -d --wait postgres redis
@@ -16,15 +45,31 @@ REST API cho danh mục sản phẩm, nhập lô, bán hàng theo hạn dùng v�
    npm start
    ```
 
-   Trên Windows, dùng `npm.cmd` nếu PowerShell chặn `npm.ps1`. Database được quản lý theo hướng **code-first** qua Prisma (`prisma/schema.prisma` và `prisma/migrations/`):
-   - Khi sửa `prisma/schema.prisma` ở môi trường dev, chạy `npm run migrate:dev -- --name <ten_migration>` để tạo và áp dụng migration mới.
-   - `npm run migrate` chạy `prisma migrate deploy` (áp dụng các migration đã commit).
-   - `npm run seed` chạy `prisma db seed` (`prisma/seed.js`) tạo tài khoản từ `SEED_USERNAME`, `SEED_PASSWORD` và `SEED_ROLE`. Nếu tài khoản đã tồn tại, lệnh giữ nguyên mật khẩu và vai trò hiện tại.
+   Database được quản lý theo hướng **code-first** qua Prisma (`prisma/schema.prisma` và `prisma/migrations/`):
+   - Khi sửa `prisma/schema.prisma` ở môi trường dev: `npm run migrate:dev -- --name <ten_migration>`
+   - Áp dụng các migration đã commit: `npm run migrate` (`prisma migrate deploy`)
+   - Sinh lại Prisma Client sau khi sửa schema (tắt server đang chạy trước nếu gặp lỗi `EPERM` trên Windows): `npm run db:generate`
 
-4. Mở Swagger tại `http://localhost:3000/api-docs/`. Đăng nhập bằng tài khoản `MANAGER`, dùng `accessToken` để Authorize, rồi tạo sản phẩm, nhập lô, mở ca, thanh toán và đóng ca theo [hướng dẫn API cho mobile](docs/mobile-api-guide.md).
+## Tài liệu API & Endpoint hệ thống
 
-### Cấp tài khoản nhân viên
+- **Swagger UI:** `http://localhost:3000/api-docs/`
+- **OpenAPI JSON:** `http://localhost:3000/api-docs.json`
+- **Healthcheck:** `http://localhost:3000/health`
+- **Các API mới & thay đổi cho Frontend:** [docs/frontend-new-apis.md](docs/frontend-new-apis.md)
+- **Hướng dẫn API cho mobile (luồng lõi):** [docs/mobile-api-guide.md](docs/mobile-api-guide.md) *(lưu ý đọc kèm `docs/frontend-new-apis.md` để cập nhật format `/api/auth/refresh` và phân quyền mới)*
 
-Để tạo tài khoản quản trị đầu tiên, đặt `SEED_ROLE=ADMIN`, chọn một `SEED_USERNAME` chưa tồn tại cùng mật khẩu tương ứng, rồi chạy `npm run seed`. Đăng nhập bằng tài khoản đó và dùng access token để gọi `POST /api/users`. API cấp tài khoản `CASHIER` hoặc `MANAGER`. Nếu bỏ qua `role`, tài khoản được cấp quyền `CASHIER`.
+## Cấp tài khoản & Phân quyền
 
-Chạy `npm test` để kiểm tra các quy tắc FEFO và checkout. Khi cập nhật từ phiên bản cũ, chạy lại `npm run migrate` để thêm cột và chỉ mục cho checkout. Nếu còn yêu cầu thanh toán gửi trước khi nâng cấp mà chưa rõ kết quả, đối soát đơn hàng trước khi gửi lại vì các key cũ chỉ nằm trong Redis.
+- `npm run seed` (`prisma/seed.js`) tự tạo tài khoản `ADMIN` từ `SEED_ADMIN_USERNAME`/`SEED_ADMIN_PASSWORD` (mặc định `admin` / `123456` — **chỉ dùng cho local dev**, hãy đặt mật khẩu mạnh ở môi trường dùng chung). Nếu có khai báo `SEED_USERNAME` và `SEED_PASSWORD`, script sẽ tạo thêm tài khoản tương ứng (`SEED_ROLE` mặc định là `MANAGER`). Tài khoản đã tồn tại được giữ nguyên (`skipDuplicates: true`).
+- Đăng nhập bằng `ADMIN` qua `POST /api/auth/login`, lấy `accessToken` để Authorize trên Swagger rồi quản lý tài khoản nhân viên (`GET`/`POST /api/users`, `PATCH /api/users/:id`, `PATCH /api/users/:id/reset-password`).
+
+## Redis & Kiểm thử
+
+- **Redis** được dùng cho:
+  - **BullMQ jobs** chạy định kỳ hằng ngày: kiểm tra & hủy lô hết hạn (`expiryWorker.js`, 01:00) và dọn refresh token hết hạn (`tokenCleanupWorker.js`, 03:00).
+  - **Cache fail-open** (`src/config/cache.js`): metadata sản phẩm/barcode (`600s`, tách khỏi tồn kho live), cảnh báo tồn thấp (`60s`) và các báo cáo (`900s` quá khứ / `120s` hôm nay & định giá tồn kho). Nếu Redis tắt, API tự fallback về PostgreSQL.
+- Chạy toàn bộ unit test:
+
+  ```sh
+  npm test
+  ```

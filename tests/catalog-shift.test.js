@@ -2,6 +2,7 @@ jest.mock('../src/config/prisma', () => ({
     $transaction: jest.fn(),
     product: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
     productUnit: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+    inventoryBatch: { groupBy: jest.fn(), aggregate: jest.fn() },
     shift: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn() },
     payment: { aggregate: jest.fn() },
 }));
@@ -150,9 +151,10 @@ test('a cashier can look up an active selling unit by barcode', async () => {
             sku: 'WATER500',
             name: 'Water',
             baseUnit: 'bottle',
-            batches: [{ remainingQty: 7 }, { remainingQty: 5 }],
+            minStockThreshold: 0,
         },
     });
+    prisma.inventoryBatch.aggregate.mockResolvedValueOnce({ _sum: { remainingQty: 12 } });
     const response = await request(app).get('/api/products/barcode/000123')
         .set('Authorization', authorization('CASHIER')).expect(200);
     expect(response.body).toMatchObject({
@@ -168,18 +170,19 @@ test('a cashier can look up an active selling unit by barcode', async () => {
 test('the catalog returns available stock for products, including those out of stock', async () => {
     prisma.product.findMany.mockResolvedValueOnce([
         {
-            id: 3, sku: 'A', name: 'A', baseUnit: 'bottle',
-            batches: [{ remainingQty: 12 }],
+            id: 3, sku: 'A', name: 'A', baseUnit: 'bottle', minStockThreshold: 0,
             units: [
                 { id: 8, unitName: 'bottle', conversionRate: 1, barcode: null, price: '10000.00' },
                 { id: 9, unitName: 'pack', conversionRate: 6, barcode: null, price: '55000.00' },
             ],
         },
         {
-            id: 4, sku: 'B', name: 'B', baseUnit: 'can',
-            batches: [],
+            id: 4, sku: 'B', name: 'B', baseUnit: 'can', minStockThreshold: 0,
             units: [{ id: 10, unitName: 'can', conversionRate: 1, barcode: null, price: '12000.00' }],
         },
+    ]);
+    prisma.inventoryBatch.groupBy.mockResolvedValueOnce([
+        { productId: 3, _sum: { remainingQty: 12 } },
     ]);
 
     const response = await request(app).get('/api/products').set('Authorization', authorization('CASHIER')).expect(200);
@@ -195,8 +198,9 @@ test('the catalog returns available stock for products, including those out of s
 
 test.each([['CASHIER', true], ['ADMIN', false], ['MANAGER', false]])('%s can list products with is_active=%s', async (role, active) => {
     prisma.product.findMany.mockResolvedValueOnce([
-        { id: 3, sku: 'A', name: 'A', baseUnit: 'bottle', batches: [], units: [] },
+        { id: 3, sku: 'A', name: 'A', baseUnit: 'bottle', minStockThreshold: 0, units: [] },
     ]);
+    prisma.inventoryBatch.groupBy.mockResolvedValueOnce([]);
     await request(app).get('/api/products').query({ is_active: active })
         .set('Authorization', authorization(role)).expect(200);
     expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({

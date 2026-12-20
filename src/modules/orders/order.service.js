@@ -1,4 +1,5 @@
 const prisma = require('../../config/prisma');
+const { bumpCache } = require('../../config/cache');
 const { toMoney } = require('../../utils/money');
 
 const orderSummarySelect = {
@@ -112,7 +113,7 @@ async function getOrderDetail({ cashierId, orderId }) {
 
 async function returnOrder({ orderId, userId, note }) {
     const id = BigInt(orderId);
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
         const [order] = await tx.$queryRaw`
             SELECT id, status FROM orders WHERE id = ${id} FOR UPDATE
         `;
@@ -184,6 +185,8 @@ async function returnOrder({ orderId, userId, note }) {
             restoredMovements: returnMovements.length,
         };
     });
+    await bumpCache('inventory', 'reports');
+    return result;
 }
 
 module.exports = { listOrders, getOrderDetail, returnOrder };

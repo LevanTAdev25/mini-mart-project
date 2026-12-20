@@ -1,5 +1,6 @@
 // src/modules/inventory/inventory.service.js
 const prisma = require('../../config/prisma');
+const { cached, bumpCache } = require('../../config/cache');
 const { toMoney } = require('../../utils/money');
 
 const sellableBatchCondition = `remaining_qty > 0 AND status='ACTIVE'
@@ -24,7 +25,7 @@ function nextDayVn(dateStr) {
 }
 
 async function importBatch({ productId, batchCode, importPrice, mfgDate, expDate, qty, userId }) {
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
         const product = await tx.product.findFirst({
             where: { id: productId, isActive: true },
             select: { id: true },
@@ -62,6 +63,8 @@ async function importBatch({ productId, batchCode, importPrice, mfgDate, expDate
 
         return { batchId: batch.id };
     });
+    await bumpCache('inventory', 'reports');
+    return result;
 }
 
 async function listBatches({ productId, status, expiringInDays, page, pageSize }) {
@@ -103,32 +106,26 @@ async function listBatches({ productId, status, expiringInDays, page, pageSize }
 }
 
 async function listLowStock() {
-    const products = await prisma.product.findMany({
-        where: { isActive: true },
-        orderBy: { id: 'asc' },
-        select: {
-            id: true,
-            sku: true,
-            name: true,
-            baseUnit: true,
-            minStockThreshold: true,
-            batches: { where: sellableBatchWhere(), select: { remainingQty: true } },
-        },
-    });
-    return products
-        .map((p) => ({
-            id: p.id,
-            sku: p.sku,
-            name: p.name,
-            base_unit: p.baseUnit,
-            min_stock_threshold: p.minStockThreshold,
-            available_base_qty: p.batches.reduce((sum, b) => sum + b.remainingQty, 0),
-        }))
-        .filter((p) => p.available_base_qty <= p.min_stock_threshold);
+    return cached('inventory', 'low-stock', 60, () => prisma.$queryRaw`
+        SELECT p.id, p.sku, p.name,
+               p.base_unit AS "base_unit",
+               p.min_stock_threshold AS "min_stock_threshold",
+               COALESCE(SUM(b.remaining_qty), 0)::int AS "available_base_qty"
+        FROM products p
+        LEFT JOIN inventory_batches b
+          ON b.product_id = p.id
+         AND b.remaining_qty > 0
+         AND b.status = 'ACTIVE'
+         AND (b.expiry_date IS NULL OR b.expiry_date > CURRENT_DATE)
+        WHERE p.is_active = true
+        GROUP BY p.id, p.sku, p.name, p.base_unit, p.min_stock_threshold
+        HAVING COALESCE(SUM(b.remaining_qty), 0) <= p.min_stock_threshold
+        ORDER BY p.id ASC
+    `);
 }
 
 async function adjustBatch({ batchId, type, qtyChange, note, userId }) {
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
         const [batch] = await tx.$queryRaw`
             SELECT id, product_id, remaining_qty, import_price, status
             FROM inventory_batches
@@ -170,6 +167,8 @@ async function adjustBatch({ batchId, type, qtyChange, note, userId }) {
 
         return { batchId, beforeQty, afterQty, status: nextStatus };
     });
+    await bumpCache('inventory', 'reports');
+    return result;
 }
 
 async function listMovements({ productId, batchId, type, from, to, page, pageSize }) {

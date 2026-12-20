@@ -1,11 +1,13 @@
 const { createHash, randomBytes } = require('node:crypto');
 const prisma = require('../../config/prisma');
+const { bumpCache } = require('../../config/cache');
 const { allocateFEFO } = require('../../utils/fefo');
 const { fromCents, maxCents, toCents, toMoney } = require('../../utils/money');
 
 async function checkout({ cashierId, shiftId, items, payments, discountAmount = 0, idempotencyKey }) {
     const discountCents = toCents(discountAmount);
-    return prisma.$transaction(async (tx) => {
+    let created = false;
+    const result = await prisma.$transaction(async (tx) => {
         let fingerprint = null;
         if (idempotencyKey) {
             const fpPayload = discountCents > 0
@@ -132,6 +134,7 @@ async function checkout({ cashierId, shiftId, items, payments, discountAmount = 
             },
             select: { id: true },
         });
+        created = true;
 
         for (const { batch, after } of movements) {
             await tx.inventoryBatch.update({
@@ -156,6 +159,8 @@ async function checkout({ cashierId, shiftId, items, payments, discountAmount = 
 
         return { orderId: String(order.id), orderCode, total };
     });
+    if (created) await bumpCache('inventory', 'reports');
+    return result;
 }
 
 module.exports = { checkout };

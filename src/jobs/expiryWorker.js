@@ -1,8 +1,9 @@
 const prisma = require('../config/prisma');
+const { bumpCache } = require('../config/cache');
 
 async function expireOverdueBatches() {
     const today = new Date(new Date().toISOString().slice(0, 10));
-    return prisma.$transaction(async (tx) => {
+    const count = await prisma.$transaction(async (tx) => {
         const batches = await tx.inventoryBatch.findMany({
             where: {
                 status: 'ACTIVE',
@@ -35,6 +36,8 @@ async function expireOverdueBatches() {
         }
         return batches.length;
     });
+    if (count > 0) await bumpCache('inventory', 'reports');
+    return count;
 }
 
 let worker = null;
