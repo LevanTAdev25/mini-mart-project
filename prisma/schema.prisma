@@ -152,6 +152,8 @@ model Order {
   payments            Payment[]
 
   @@index([shiftId], map: "orders_shift_id")
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "orders_history_idx")
+  @@index([cashierId, createdAt(sort: Desc), id(sort: Desc)], map: "orders_cashier_history_idx")
   @@map("orders")
 }
 
@@ -168,6 +170,7 @@ model OrderItem {
   product   Product     @relation(fields: [productId], references: [id])
   unit      ProductUnit @relation(fields: [unitId], references: [id])
 
+  @@index([orderId], map: "order_items_order_id")
   @@map("order_items")
 }
 
