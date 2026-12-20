@@ -1,31 +1,43 @@
 // src/modules/shifts/shift.service.js
-const pool = require('../../config/db');
+const prisma = require('../../config/prisma');
 const { fromCents, maxCents, toCents, toMoney } = require('../../utils/money');
 
-const cashRevenueForShift = (shiftIdExpression) => `
-    SELECT COALESCE(SUM(p.amount),0) AS cash_revenue
-    FROM payments p JOIN orders o ON o.id=p.order_id
-    WHERE o.shift_id=${shiftIdExpression} AND p.method='CASH'`;
+async function cashRevenueForShift(db, shiftId) {
+    const agg = await db.payment.aggregate({
+        _sum: { amount: true },
+        where: { method: 'CASH', order: { shiftId } },
+    });
+    return agg._sum.amount ?? '0.00';
+}
+
+const optionalMoney = (value) => (value == null ? null : toMoney(value));
 
 async function getCurrentShift(cashierId) {
-    const { rows: [shift] } = await pool.query(
-        `SELECT s.id AS "shiftId", s.opening_cash AS "openingCash", s.opened_at AS "openedAt",
-                s.opening_cash + (${cashRevenueForShift('s.id')}) AS "expectedCash"
-         FROM shifts s WHERE s.cashier_id=$1 AND s.status='OPEN'`,
-        [cashierId]
-    );
-    return shift ? { ...shift, openingCash: Number(shift.openingCash), expectedCash: Number(shift.expectedCash) } : null;
+    const shift = await prisma.shift.findFirst({
+        where: { cashierId, status: 'OPEN' },
+        select: { id: true, openingCash: true, openedAt: true },
+    });
+    if (!shift) return null;
+
+    const cashRevenue = await cashRevenueForShift(prisma, shift.id);
+    const expectedCash = fromCents(toCents(shift.openingCash) + toCents(cashRevenue));
+    return {
+        shiftId: shift.id,
+        openingCash: Number(shift.openingCash),
+        openedAt: shift.openedAt,
+        expectedCash,
+    };
 }
 
 async function openShift(cashierId, openingCash) {
     try {
-        const { rows } = await pool.query(
-            `INSERT INTO shifts(cashier_id, opening_cash) VALUES ($1,$2) RETURNING id`,
-            [cashierId, openingCash.toFixed(2)]
-        );
-        return { shiftId: rows[0].id };
+        const shift = await prisma.shift.create({
+            data: { cashierId, openingCash: toMoney(openingCash) },
+            select: { id: true },
+        });
+        return { shiftId: shift.id };
     } catch (e) {
-        if (e.code === '23505') {
+        if (e?.code === 'P2002') {
             const err = new Error('Bạn đang có ca mở, không thể mở thêm.');
             err.status = 409;
             throw err;
@@ -35,23 +47,20 @@ async function openShift(cashierId, openingCash) {
 }
 
 async function closeShift({ shiftId, cashierId, actualCash, note }) {
-    const client = await pool.connect();
-    try {
-        await client.query('BEGIN');
-        const s = await client.query(
-            `SELECT * FROM shifts WHERE id=$1 AND cashier_id=$2 AND status='OPEN' FOR UPDATE`,
-            [shiftId, cashierId]
-        );
-        if (s.rowCount === 0) {
+    return prisma.$transaction(async (tx) => {
+        const [shift] = await tx.$queryRaw`
+            SELECT id, opening_cash FROM shifts
+            WHERE id = ${shiftId} AND cashier_id = ${cashierId} AND status = 'OPEN'
+            FOR UPDATE
+        `;
+        if (!shift) {
             const err = new Error('Ca này không mở hoặc không thuộc tài khoản của bạn.');
             err.status = 400;
             throw err;
         }
-        const shift = s.rows[0];
 
-        const rev = await client.query(cashRevenueForShift('$1'), [shiftId]);
-
-        const expectedCents = toCents(shift.opening_cash) + toCents(rev.rows[0].cash_revenue);
+        const cashRevenue = await cashRevenueForShift(tx, shiftId);
+        const expectedCents = toCents(shift.opening_cash) + toCents(cashRevenue);
         const actualCents = toCents(actualCash);
         const varianceCents = actualCents - expectedCents;
         if (expectedCents > maxCents || Math.abs(varianceCents) > maxCents) {
@@ -67,65 +76,76 @@ async function closeShift({ shiftId, cashierId, actualCash, note }) {
             throw err;
         }
 
-        await client.query(
-            `UPDATE shifts SET actual_cash=$1, expected_cash=$2, variance=$3,
-        note=$4, status=$5, closed_at=NOW() WHERE id=$6`,
-            [
-                toMoney(actual),
-                toMoney(expected),
-                toMoney(variance),
-                note || null,
-                variance === 0 ? 'CLOSED' : 'PENDING_APPROVAL',
-                shiftId,
-            ]
-        );
-        await client.query('COMMIT');
+        await tx.shift.update({
+            where: { id: shiftId },
+            data: {
+                actualCash: toMoney(actual),
+                expectedCash: toMoney(expected),
+                variance: toMoney(variance),
+                note: note || null,
+                status: variance === 0 ? 'CLOSED' : 'PENDING_APPROVAL',
+                closedAt: new Date(),
+            },
+        });
         return { expected, actual, variance };
-    } catch (e) {
-        await client.query('ROLLBACK');
-        throw e;
-    } finally {
-        client.release();
-    }
+    });
 }
+
 async function listShiftHistory({ cashierId, status, page, pageSize }) {
-    const { rows } = await pool.query(
-        `SELECT s.id AS "shiftId", s.cashier_id AS "cashierId", u.username AS "cashierUsername",
-                s.status, s.opening_cash AS "openingCash", s.expected_cash AS expected,
-                s.actual_cash AS actual, s.variance, s.note, s.opened_at AS "openedAt", s.closed_at AS "closedAt"
-         FROM shifts s LEFT JOIN users u ON u.id=s.cashier_id
-         WHERE ($1::int IS NULL OR s.cashier_id=$1)
-           AND ($2::shift_status IS NULL OR s.status=$2)
-         ORDER BY s.opened_at DESC NULLS LAST, s.id DESC
-         LIMIT $3 OFFSET $4`,
-        [cashierId ?? null, status ?? null, pageSize + 1, (page - 1) * pageSize]
-    );
-    return { rows: rows.slice(0, pageSize), page, pageSize, hasMore: rows.length > pageSize };
+    const where = {};
+    if (cashierId != null) where.cashierId = cashierId;
+    if (status != null) where.status = status;
+
+    const shifts = await prisma.shift.findMany({
+        where,
+        include: { cashier: { select: { username: true } } },
+        orderBy: [{ openedAt: 'desc' }, { id: 'desc' }],
+        take: pageSize + 1,
+        skip: (page - 1) * pageSize,
+    });
+    const rows = shifts.slice(0, pageSize).map((s) => ({
+        shiftId: s.id,
+        cashierId: s.cashierId,
+        cashierUsername: s.cashier?.username ?? null,
+        status: s.status,
+        openingCash: toMoney(s.openingCash),
+        expected: optionalMoney(s.expectedCash),
+        actual: optionalMoney(s.actualCash),
+        variance: optionalMoney(s.variance),
+        note: s.note,
+        openedAt: s.openedAt,
+        closedAt: s.closedAt,
+    }));
+    return { rows, page, pageSize, hasMore: shifts.length > pageSize };
 }
 
 async function listPendingShifts() {
-    const { rows } = await pool.query(
-        `SELECT s.id AS "shiftId", s.cashier_id AS "cashierId", u.username AS "cashierUsername",
-                s.expected_cash AS expected, s.actual_cash AS actual, s.variance, s.note,
-                s.closed_at AS "closedAt"
-         FROM shifts s LEFT JOIN users u ON u.id=s.cashier_id
-         WHERE s.status='PENDING_APPROVAL'
-         ORDER BY s.closed_at, s.id`
-    );
-    return rows;
+    const shifts = await prisma.shift.findMany({
+        where: { status: 'PENDING_APPROVAL' },
+        include: { cashier: { select: { username: true } } },
+        orderBy: [{ closedAt: 'asc' }, { id: 'asc' }],
+    });
+    return shifts.map((s) => ({
+        shiftId: s.id,
+        cashierId: s.cashierId,
+        cashierUsername: s.cashier?.username ?? null,
+        expected: optionalMoney(s.expectedCash),
+        actual: optionalMoney(s.actualCash),
+        variance: optionalMoney(s.variance),
+        note: s.note,
+        closedAt: s.closedAt,
+    }));
 }
 
 async function approveShift(shiftId) {
-    const { rows: [shift] } = await pool.query(
-        `UPDATE shifts SET status='CLOSED'
-         WHERE id=$1 AND status='PENDING_APPROVAL'
-         RETURNING id AS "shiftId", status`,
-        [shiftId]
-    );
-    if (shift) return shift;
+    const updated = await prisma.shift.updateMany({
+        where: { id: shiftId, status: 'PENDING_APPROVAL' },
+        data: { status: 'CLOSED' },
+    });
+    if (updated.count > 0) return { shiftId, status: 'CLOSED' };
 
-    const { rowCount } = await pool.query('SELECT id FROM shifts WHERE id=$1', [shiftId]);
-    if (rowCount === 0) {
+    const existing = await prisma.shift.findUnique({ where: { id: shiftId }, select: { id: true } });
+    if (!existing) {
         throw Object.assign(new Error('Không tìm thấy ca.'), { status: 404 });
     }
     throw Object.assign(new Error('Ca này không ở trạng thái chờ duyệt.'), { status: 409 });

@@ -49,15 +49,42 @@ paths:
                 refreshToken: { type: string, minLength: 1 }
       responses:
         '200':
-          description: New access token for the active user
+          description: Rotates the refresh token and returns a new token pair for the active user
           content:
             application/json:
               schema:
                 type: object
-                required: [accessToken]
+                required: [accessToken, refreshToken]
                 properties:
                   accessToken: { type: string }
+                  refreshToken: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Sign out of the current device
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string, minLength: 1 }
+      responses:
+        '204':
+          description: Refresh token revoked (idempotent)
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Sign out of all devices
+      responses:
+        '204':
+          description: All refresh tokens for the current user revoked. Existing access tokens remain valid until expiry.
         '401': { $ref: '#/components/responses/Unauthorized' }
   /api/users:
     post:

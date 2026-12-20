@@ -1,5 +1,5 @@
 const bcrypt = require('bcryptjs');
-const pool = require('./db');
+const prisma = require('../src/config/prisma');
 
 async function seedUser() {
     const username = process.env.SEED_USERNAME?.trim();
@@ -14,13 +14,11 @@ async function seedUser() {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const result = await pool.query(
-        `INSERT INTO users (username, password_hash, role)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (username) DO NOTHING`,
-        [username, passwordHash, role]
-    );
-    console.log(result.rowCount === 1 ? 'Seed account created' : 'Seed account already exists');
+    const result = await prisma.user.createMany({
+        data: [{ username, passwordHash, role }],
+        skipDuplicates: true,
+    });
+    console.log(result.count === 1 ? 'Seed account created' : 'Seed account already exists');
 }
 
 seedUser()
@@ -28,4 +26,4 @@ seedUser()
         console.error(error.message);
         process.exitCode = 1;
     })
-    .finally(() => pool.end());
+    .finally(() => prisma.$disconnect());

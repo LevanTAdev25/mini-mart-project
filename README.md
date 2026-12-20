@@ -5,7 +5,7 @@ REST API cho danh mục sản phẩm, nhập lô, bán hàng theo hạn dùng v�
 ## Chạy trên máy phát triển
 
 1. Cài Node.js và Docker Compose. Dự án đã được kiểm tra với Node.js 24.
-2. Nếu chưa có `.env`, sao chép `.env.example` thành `.env`. Đặt hai JWT secret khác nhau và điền `SEED_PASSWORD`. Khi dùng Docker Compose, giữ các giá trị `DB_USER`, `DB_PASSWORD` và `DB_NAME` khớp với các biến `POSTGRES_*` tương ứng.
+2. Nếu chưa có `.env`, sao chép `.env.example` thành `.env`. Đặt hai JWT secret khác nhau, điền `SEED_PASSWORD`, và đặt `DATABASE_URL` (ví dụ `postgresql://admin:secret@127.0.0.1:5432/minimart?schema=public`) khớp với các biến `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`.
 3. Chạy các lệnh sau tại thư mục gốc dự án.
 
    ```sh
@@ -16,7 +16,10 @@ REST API cho danh mục sản phẩm, nhập lô, bán hàng theo hạn dùng v�
    npm start
    ```
 
-   Trên Windows, dùng `npm.cmd` nếu PowerShell chặn `npm.ps1`. Lệnh seed tạo tài khoản từ `SEED_USERNAME`, `SEED_PASSWORD` và `SEED_ROLE`. Nếu tài khoản đã tồn tại, lệnh giữ nguyên mật khẩu và vai trò hiện tại.
+   Trên Windows, dùng `npm.cmd` nếu PowerShell chặn `npm.ps1`. Database được quản lý theo hướng **code-first** qua Prisma (`prisma/schema.prisma` và `prisma/migrations/`):
+   - Khi sửa `prisma/schema.prisma` ở môi trường dev, chạy `npm run migrate:dev -- --name <ten_migration>` để tạo và áp dụng migration mới.
+   - `npm run migrate` chạy `prisma migrate deploy` (áp dụng các migration đã commit).
+   - `npm run seed` chạy `prisma db seed` (`prisma/seed.js`) tạo tài khoản từ `SEED_USERNAME`, `SEED_PASSWORD` và `SEED_ROLE`. Nếu tài khoản đã tồn tại, lệnh giữ nguyên mật khẩu và vai trò hiện tại.
 
 4. Mở Swagger tại `http://localhost:3000/api-docs/`. Đăng nhập bằng tài khoản `MANAGER`, dùng `accessToken` để Authorize, rồi tạo sản phẩm, nhập lô, mở ca, thanh toán và đóng ca theo [hướng dẫn API cho mobile](docs/mobile-api-guide.md).
 

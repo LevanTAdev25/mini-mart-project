@@ -1,4 +1,7 @@
 const toMoney = (v) => {
+    if (v != null && typeof v === 'object' && typeof v.toFixed === 'function') {
+        return v.toFixed(2);
+    }
     const n = Number(v);
     if (Number.isNaN(n)) throw new Error('Invalid money value');
     return n.toFixed(2); // dùng khi ghi DB

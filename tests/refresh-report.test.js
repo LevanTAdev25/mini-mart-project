@@ -1,18 +1,29 @@
-jest.mock('../src/config/db', () => ({ query: jest.fn() }));
+const mockPrisma = {
+    user: { findFirst: jest.fn() },
+    refreshToken: { findUnique: jest.fn(), deleteMany: jest.fn(), create: jest.fn() },
+    $queryRaw: jest.fn(),
+    $transaction: jest.fn((fn) => fn(mockPrisma)),
+};
+jest.mock('../src/config/prisma', () => mockPrisma);
 
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
-const pool = require('../src/config/db');
+const prisma = require('../src/config/prisma');
 const app = require('../src/app');
+const { cleanupExpiredTokens } = require('../src/modules/auth/auth.service');
 
 const accessSecret = 'test-access-key';
 const refreshSecret = 'test-refresh-key';
 const previousAccess = process.env.JWT_SECRET;
 const previousRefresh = process.env.JWT_REFRESH_SECRET;
-const authorization = (role) => 'Bearer ' + jwt.sign({ id: 14, role }, accessSecret);
+const authorization = (role, id = 14) => 'Bearer ' + jwt.sign({ id, role, tokenUse: 'access' }, accessSecret);
+const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 
 beforeEach(() => {
     jest.resetAllMocks();
+    prisma.$transaction.mockImplementation((fn) => fn(prisma));
     process.env.JWT_SECRET = accessSecret;
     process.env.JWT_REFRESH_SECRET = refreshSecret;
 });
@@ -24,32 +35,103 @@ afterAll(() => {
     else process.env.JWT_REFRESH_SECRET = previousRefresh;
 });
 
-test('refresh accepts an existing refresh token and issues the current account role', async () => {
-    const token = jwt.sign({ id: 14, role: 'ADMIN' }, refreshSecret, { expiresIn: '1h' });
-    pool.query.mockResolvedValueOnce({ rows: [{ id: 14, username: 'staff', role: 'CASHIER' }] });
-    const response = await request(app).post('/api/auth/refresh').send({ refreshToken: token }).expect(200);
+test('login stores a SHA-256 hash of a random refresh token expiring in 7 days', async () => {
+    const before = Date.now();
+    prisma.user.findFirst.mockResolvedValueOnce({
+        id: 14, username: 'staff', passwordHash: bcrypt.hashSync('secret123', 4), role: 'CASHIER',
+    });
+    prisma.refreshToken.create.mockResolvedValueOnce({});
+
+    const response = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'staff', password: 'secret123' })
+        .expect(200);
+
+    const rawToken = response.body.refreshToken;
+    expect(typeof rawToken).toBe('string');
+    expect(rawToken.length).toBeGreaterThanOrEqual(40);
+    expect(prisma.refreshToken.create).toHaveBeenCalledTimes(1);
+    const created = prisma.refreshToken.create.mock.calls[0][0].data;
+    expect(created.userId).toBe(14);
+    expect(created.tokenHash).toBe(sha256(rawToken));
+    expect(created.tokenHash).not.toBe(rawToken);
+    expect(created.expiresAt.getTime()).toBeGreaterThanOrEqual(before + 7 * 24 * 60 * 60 * 1000 - 1000);
+});
+
+test('refresh rotates a valid opaque token and issues the current account role', async () => {
+    const oldToken = 'old-opaque-refresh-token';
+    prisma.refreshToken.findUnique.mockResolvedValueOnce({ id: 99, userId: 14 });
+    prisma.refreshToken.deleteMany.mockResolvedValueOnce({ count: 1 });
+    prisma.user.findFirst.mockResolvedValueOnce({ id: 14, username: 'staff', role: 'CASHIER' });
+    prisma.refreshToken.create.mockResolvedValueOnce({});
+
+    const response = await request(app)
+        .post('/api/auth/refresh')
+        .send({ refreshToken: oldToken })
+        .expect(200);
+
     expect(jwt.verify(response.body.accessToken, accessSecret))
         .toMatchObject({ id: 14, role: 'CASHIER', username: 'staff', tokenUse: 'access' });
-    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('is_active=TRUE'), [14]);
+    expect(response.body.refreshToken).toBeTruthy();
+    expect(response.body.refreshToken).not.toBe(oldToken);
+    expect(prisma.refreshToken.findUnique).toHaveBeenCalledWith({
+        where: { tokenHash: sha256(oldToken) },
+        select: { id: true, userId: true },
+    });
+    expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
+        where: { id: 99, expiresAt: { gt: expect.any(Date) } },
+    });
+    expect(prisma.refreshToken.create.mock.calls[0][0].data.tokenHash)
+        .toBe(sha256(response.body.refreshToken));
 });
 
-test('refresh rejects a disabled account and expired tokens', async () => {
-    const claims = { id: 14, tokenUse: 'refresh' };
-    pool.query.mockResolvedValueOnce({ rows: [] });
-    await request(app).post('/api/auth/refresh')
-        .send({ refreshToken: jwt.sign(claims, refreshSecret, { expiresIn: '1h' }) }).expect(401);
-    await request(app).post('/api/auth/refresh')
-        .send({ refreshToken: jwt.sign(claims, refreshSecret, { expiresIn: -1 }) }).expect(401);
-    expect(pool.query).toHaveBeenCalledTimes(1);
+test('refresh rejects unknown, expired/raced, and disabled-account tokens', async () => {
+    prisma.refreshToken.findUnique.mockResolvedValueOnce(null);
+    await request(app).post('/api/auth/refresh').send({ refreshToken: 'unknown' }).expect(401);
+
+    prisma.refreshToken.findUnique.mockResolvedValueOnce({ id: 1, userId: 14 });
+    prisma.refreshToken.deleteMany.mockResolvedValueOnce({ count: 0 });
+    await request(app).post('/api/auth/refresh').send({ refreshToken: 'expired-or-raced' }).expect(401);
+
+    prisma.refreshToken.findUnique.mockResolvedValueOnce({ id: 2, userId: 14 });
+    prisma.refreshToken.deleteMany.mockResolvedValueOnce({ count: 1 });
+    prisma.user.findFirst.mockResolvedValueOnce(null);
+    await request(app).post('/api/auth/refresh').send({ refreshToken: 'disabled-user' }).expect(401);
 });
 
-test('the two token types cannot be interchanged even with the same signing secret', async () => {
+test('legacy JWT refresh tokens are rejected and cannot be used as bearer tokens', async () => {
     process.env.JWT_REFRESH_SECRET = accessSecret;
     const access = jwt.sign({ id: 14, tokenUse: 'access' }, accessSecret, { expiresIn: '1h' });
     const refresh = jwt.sign({ id: 14, role: 'ADMIN', tokenUse: 'refresh' }, accessSecret, { expiresIn: '1h' });
+    prisma.refreshToken.findUnique.mockResolvedValueOnce(null);
     await request(app).post('/api/auth/refresh').send({ refreshToken: access }).expect(401);
     await request(app).get('/api/products').set('Authorization', 'Bearer ' + refresh).expect(401);
-    expect(pool.query).not.toHaveBeenCalled();
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+});
+
+test('logout deletes the hashed token idempotently and validates input', async () => {
+    await request(app).post('/api/auth/logout').send({}).expect(400);
+    prisma.refreshToken.deleteMany.mockResolvedValueOnce({ count: 0 });
+    await request(app).post('/api/auth/logout').send({ refreshToken: 'my-token' }).expect(204);
+    expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
+        where: { tokenHash: sha256('my-token') },
+    });
+});
+
+test('logout-all requires bearer auth and deletes all tokens for the current user', async () => {
+    await request(app).post('/api/auth/logout-all').expect(401);
+    prisma.refreshToken.deleteMany.mockResolvedValueOnce({ count: 3 });
+    await request(app).post('/api/auth/logout-all').set('Authorization', authorization('CASHIER', 14)).expect(204);
+    expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { userId: 14 } });
+});
+
+test('cleanupExpiredTokens deletes tokens with expiresAt <= now', async () => {
+    prisma.refreshToken.deleteMany.mockResolvedValueOnce({ count: 5 });
+    const count = await cleanupExpiredTokens();
+    expect(count).toBe(5);
+    expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
+        where: { expiresAt: { lte: expect.any(Date) } },
+    });
 });
 
 test('sales reports require admin access and valid date or shift filters', async () => {
@@ -59,7 +141,7 @@ test('sales reports require admin access and valid date or shift filters', async
         .set('Authorization', authorization('ADMIN')).expect(400);
     await request(app).get(path + '?from=2026-12-01&shiftId=7')
         .set('Authorization', authorization('ADMIN')).expect(400);
-    expect(pool.query).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
 });
 
 test('sales report returns exact decimal strings and exposes missing historical cost', async () => {
@@ -67,10 +149,13 @@ test('sales report returns exact decimal strings and exposes missing historical 
         { bucket: '7', orderCount: 2, revenue: '10.30', cogs: '6.20', grossProfit: '4.10', ordersWithoutCost: 0 },
         { bucket: '8', orderCount: 1, revenue: '20.30', cogs: null, grossProfit: null, ordersWithoutCost: 1 },
     ];
-    pool.query.mockResolvedValueOnce({ rows });
+    prisma.$queryRaw.mockResolvedValueOnce(rows);
     const response = await request(app).get('/api/reports/sales?from=2026-12-01&to=2026-12-31&groupBy=shift')
         .set('Authorization', authorization('ADMIN')).expect(200);
     expect(response.body).toEqual({ groupBy: 'shift', rows });
-    expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('m.unit_cost'),
-        ['2026-12-01', '2026-12-31', undefined, 'shift']);
+    const [strings, ...params] = prisma.$queryRaw.mock.calls[0];
+    expect(strings.join('?')).toContain('m.unit_cost');
+    expect(params).toContain('2026-12-01');
+    expect(params).toContain('2026-12-31');
+    expect(params).toContain('shift');
 });

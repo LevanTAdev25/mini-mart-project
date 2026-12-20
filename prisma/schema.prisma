@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  CASHIER
+
+  @@map("user_role")
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+  PENDING_APPROVAL
+
+  @@map("shift_status")
+}
+
+enum MovementType {
+  IMPORT
+  SALE
+  RETURN
+  EXPIRED_WRITEOFF
+  DAMAGED
+  STOCKTAKE_ADJUST
+
+  @@map("movement_type")
+}
+
+model User {
+  id             Int             @id @default(autoincrement())
+  username       String          @unique @db.VarChar(50)
+  passwordHash   String          @map("password_hash")
+  fullName       String?         @map("full_name") @db.VarChar(100)
+  role           UserRole        @default(CASHIER)
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  shifts         Shift[]
+  orders         Order[]
+  stockMovements StockMovement[]
+  refreshTokens  RefreshToken[]
+
+  @@map("users")
+}
+
+model Product {
+  id                Int              @id @default(autoincrement())
+  sku               String           @unique @db.VarChar(50)
+  name              String           @db.VarChar(200)
+  baseUnit          String           @map("base_unit") @db.VarChar(20)
+  minStockThreshold Int              @default(0) @map("min_stock_threshold")
+  isActive          Boolean          @default(true) @map("is_active")
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  units             ProductUnit[]
+  batches           InventoryBatch[]
+  stockMovements    StockMovement[]
+  orderItems        OrderItem[]
+
+  @@map("products")
+}
+
+model ProductUnit {
+  id             Int         @id @default(autoincrement())
+  productId      Int         @map("product_id")
+  unitName       String      @map("unit_name") @db.VarChar(30)
+  conversionRate Int         @default(1) @map("conversion_rate")
+  barcode        String?     @unique @db.VarChar(50)
+  price          Decimal     @db.Decimal(15, 2)
+  product        Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems     OrderItem[]
+
+  @@map("product_units")
+}
+
+model InventoryBatch {
+  id                Int             @id @default(autoincrement())
+  batchCode         String          @map("batch_code") @db.VarChar(50)
+  productId         Int             @map("product_id")
+  importPrice       Decimal         @map("import_price") @db.Decimal(15, 2)
+  manufacturingDate DateTime?       @map("manufacturing_date") @db.Date
+  expiryDate        DateTime?       @map("expiry_date") @db.Date
+  initialQty        Int             @map("initial_qty")
+  remainingQty      Int             @map("remaining_qty")
+  status            String          @default("ACTIVE") @db.VarChar(20)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  product           Product         @relation(fields: [productId], references: [id])
+  stockMovements    StockMovement[]
+
+  @@map("inventory_batches")
+}
+
+model StockMovement {
+  id            BigInt          @id @default(autoincrement())
+  productId     Int             @map("product_id")
+  batchId       Int?            @map("batch_id")
+  type          MovementType
+  qtyChange     Int             @map("qty_change")
+  beforeQty     Int             @map("before_qty")
+  afterQty      Int             @map("after_qty")
+  referenceType String?         @map("reference_type") @db.VarChar(30)
+  referenceId   BigInt?         @map("reference_id")
+  note          String?
+  createdBy     Int?            @map("created_by")
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  unitCost      Decimal?        @map("unit_cost") @db.Decimal(15, 2)
+  product       Product         @relation(fields: [productId], references: [id])
+  batch         InventoryBatch? @relation(fields: [batchId], references: [id])
+  creator       User?           @relation(fields: [createdBy], references: [id])
+
+  @@map("stock_movements")
+}
+
+model Shift {
+  id           Int         @id @default(autoincrement())
+  cashierId    Int         @map("cashier_id")
+  openingCash  Decimal     @map("opening_cash") @db.Decimal(15, 2)
+  actualCash   Decimal?    @map("actual_cash") @db.Decimal(15, 2)
+  expectedCash Decimal?    @map("expected_cash") @db.Decimal(15, 2)
+  variance     Decimal?    @db.Decimal(15, 2)
+  note         String?
+  status       ShiftStatus @default(OPEN)
+  openedAt     DateTime    @default(now()) @map("opened_at") @db.Timestamptz
+  closedAt     DateTime?   @map("closed_at") @db.Timestamptz
+  cashier      User        @relation(fields: [cashierId], references: [id])
+  orders       Order[]
+
+  @@map("shifts")
+}
+
+model Order {
+  id                  BigInt      @id @default(autoincrement())
+  orderCode           String      @unique @map("order_code") @db.VarChar(30)
+  cashierId           Int         @map("cashier_id")
+  shiftId             Int         @map("shift_id")
+  subtotal            Decimal     @db.Decimal(15, 2)
+  discountTotal       Decimal     @default(0) @map("discount_total") @db.Decimal(15, 2)
+  total               Decimal     @db.Decimal(15, 2)
+  status              String      @default("COMPLETED") @db.VarChar(20)
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  idempotencyKey      String?     @map("idempotency_key") @db.VarChar(128)
+  checkoutFingerprint String?     @map("checkout_fingerprint")
+  cashier             User        @relation(fields: [cashierId], references: [id])
+  shift               Shift       @relation(fields: [shiftId], references: [id])
+  items               OrderItem[]
+  payments            Payment[]
+
+  @@index([shiftId], map: "orders_shift_id")
+  @@map("orders")
+}
+
+model OrderItem {
+  id        BigInt      @id @default(autoincrement())
+  orderId   BigInt      @map("order_id")
+  productId Int         @map("product_id")
+  unitId    Int         @map("unit_id")
+  qty       Int
+  unitPrice Decimal     @map("unit_price") @db.Decimal(15, 2)
+  baseQty   Int         @map("base_qty")
+  lineTotal Decimal     @map("line_total") @db.Decimal(15, 2)
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product     @relation(fields: [productId], references: [id])
+  unit      ProductUnit @relation(fields: [unitId], references: [id])
+
+  @@map("order_items")
+}
+
+model Payment {
+  id        BigInt   @id @default(autoincrement())
+  orderId   BigInt   @map("order_id")
+  method    String   @db.VarChar(20)
+  amount    Decimal  @db.Decimal(15, 2)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  order     Order    @relation(fields: [orderId], references: [id])
+
+  @@index([orderId], map: "payments_order_id")
+  @@map("payments")
+}
+
+model RefreshToken {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  tokenHash String   @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "refresh_tokens_user_id")
+  @@index([expiresAt], map: "refresh_tokens_expires_at")
+  @@map("refresh_tokens")
+}
