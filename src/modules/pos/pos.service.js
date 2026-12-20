@@ -3,12 +3,16 @@ const prisma = require('../../config/prisma');
 const { allocateFEFO } = require('../../utils/fefo');
 const { fromCents, maxCents, toCents, toMoney } = require('../../utils/money');
 
-async function checkout({ cashierId, shiftId, items, payments, idempotencyKey }) {
+async function checkout({ cashierId, shiftId, items, payments, discountAmount = 0, idempotencyKey }) {
+    const discountCents = toCents(discountAmount);
     return prisma.$transaction(async (tx) => {
         let fingerprint = null;
         if (idempotencyKey) {
+            const fpPayload = discountCents > 0
+                ? { shiftId, items, payments, discountAmount }
+                : { shiftId, items, payments };
             fingerprint = createHash('sha256')
-                .update(JSON.stringify({ shiftId, items, payments }))
+                .update(JSON.stringify(fpPayload))
                 .digest('hex');
 
             // Check for a completed sale after any concurrent request with this key commits.
@@ -42,24 +46,28 @@ async function checkout({ cashierId, shiftId, items, payments, idempotencyKey })
             select: { id: true, productId: true, conversionRate: true, price: true },
         });
         const unitMap = new Map(units.map((unit) => [unit.id, unit]));
-        let totalCents = 0;
+        let subtotalCents = 0;
         const lines = items.map((item) => {
             const unit = unitMap.get(item.unit_id);
             if (!unit) {
-                throw Object.assign(new Error(`Không tìm thấy đơn vị bán có mã ${item.unit_id}.`), { status: 400 });
+                throw Object.assign(new Error(`Không tìm thấy đơn vị bán có mã ${item.unit_id}.`), { status: 404 });
             }
             const baseQty = item.qty * unit.conversionRate;
             if (baseQty < 1 || baseQty > 2147483647) {
                 throw Object.assign(new Error('Số lượng quy đổi sang đơn vị cơ sở vượt giới hạn cho phép.'), { status: 400 });
             }
             const lineCents = toCents(unit.price) * item.qty;
-            totalCents += lineCents;
-            if (totalCents > maxCents) {
+            subtotalCents += lineCents;
+            if (subtotalCents > maxCents) {
                 throw Object.assign(new Error('Tổng tiền đơn hàng vượt giới hạn cho phép.'), { status: 400 });
             }
             return { unit, qty: item.qty, baseQty, lineCents };
         });
 
+        if (discountCents > subtotalCents) {
+            throw Object.assign(new Error('Số tiền giảm giá không được lớn hơn tổng tiền hàng.'), { status: 400 });
+        }
+        const totalCents = subtotalCents - discountCents;
         const paymentCents = payments.reduce((sum, payment) => sum + toCents(payment.amount), 0);
         if (paymentCents !== totalCents) {
             throw Object.assign(new Error('Tổng số tiền thanh toán phải bằng tổng tiền đơn hàng.'), { status: 400 });
@@ -100,7 +108,8 @@ async function checkout({ cashierId, shiftId, items, payments, idempotencyKey })
                 orderCode,
                 cashierId,
                 shiftId,
-                subtotal: toMoney(total),
+                subtotal: toMoney(fromCents(subtotalCents)),
+                discountTotal: toMoney(fromCents(discountCents)),
                 total: toMoney(total),
                 idempotencyKey: idempotencyKey ?? null,
                 checkoutFingerprint: fingerprint,

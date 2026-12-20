@@ -1,0 +1,144 @@
+{
+  "operation": "POST /api/inventory/import",
+  "method": "POST",
+  "path_template": "/api/inventory/import",
+  "fingerprint": "c1842f1e",
+  "case_id": "QSxGcg",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"batchCode\": \"LO-001\", \"importPrice\": 0.0, \"productId\": 3, \"qty\": 3, \"expDate\": \"0009-01-01\", \"mfgDate\": \"2000-01-01\"}' http://127.0.0.1:3099/api/inventory/import",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:3099/api/inventory/import",
+      "url_template": "http://127.0.0.1:3099/api/inventory/import",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "QSxGcg",
+        "Content-Type": "application/json",
+        "Content-Length": "119"
+      },
+      "response": {
+        "status_code": 400,
+        "headers": {
+          "content-security-policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests",
+          "cross-origin-opener-policy": "same-origin",
+          "cross-origin-resource-policy": "same-origin",
+          "origin-agent-cluster": "?1",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "x-content-type-options": "nosniff",
+          "x-dns-prefetch-control": "off",
+          "x-download-options": "noopen",
+          "x-frame-options": "SAMEORIGIN",
+          "x-permitted-cross-domain-policies": "none",
+          "x-xss-protection": "0",
+          "access-control-allow-origin": "*",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "58",
+          "etag": "W/\"3a-71A0q/pJNXjOOuoR290TvupaEXU\"",
+          "date": "Sun, 20 Dec 2026 16:09:32 GMT",
+          "connection": "keep-alive",
+          "keep-alive": "timeout=5"
+        },
+        "body": "{\"message\":\"Th\u00f4ng tin l\u00f4 nh\u1eadp kho kh\u00f4ng h\u1ee3p l\u1ec7.\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "positive_data_acceptance",
+          "status": "failure",
+          "message": "Schema-valid request rejected\n\nValid data should have been accepted\nExpected: 2xx, 3xx, 401, 403, 404, 409, 429, 5xx"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.0026123999850824475,
+          "mode": "positive"
+        },
+        "components": {
+          "BODY": "positive"
+        },
+        "phase": {
+          "name": "fuzzing",
+          "data": {
+            "type": "FuzzingPhaseData",
+            "description": "Positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": []
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [
+          {
+            "path": [
+              "productId"
+            ],
+            "type_token": "integer",
+            "format_token": "int32",
+            "pattern_hash": null,
+            "normalized_name": "productid",
+            "value": 3,
+            "source_operation": "POST /api/shifts/open"
+          },
+          {
+            "path": [
+              "batchCode"
+            ],
+            "type_token": "string",
+            "format_token": null,
+            "pattern_hash": "34f6f1c96ac0fa62",
+            "normalized_name": "batchcode",
+            "value": "LO-001",
+            "source_operation": "GET /api/inventory/batches"
+          },
+          {
+            "path": [
+              "qty"
+            ],
+            "type_token": "integer",
+            "format_token": "int32",
+            "pattern_hash": null,
+            "normalized_name": "qty",
+            "value": 3,
+            "source_operation": "POST /api/shifts/open"
+          }
+        ],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/inventory/import",
+      "path_parameters": {},
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "json",
+        "value": {
+          "batchCode": "LO-001",
+          "importPrice": 0.0,
+          "productId": 3,
+          "qty": 3,
+          "expDate": "0009-01-01",
+          "mfgDate": "2000-01-01"
+        }
+      },
+      "media_type": "application/json",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /api/inventory/import",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": [
+    "Qj97wu"
+  ]
+}

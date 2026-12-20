@@ -8,23 +8,28 @@ const {
     createProduct,
     getProductByBarcode,
     updateProduct,
+    addProductUnit,
     updateProductUnit,
 } = require('./product.service');
 
 const id = z.coerce.number().int().min(1).max(2147483647);
+const nonNegInt = z.number().int().min(0).max(2147483647);
+const noNul = (v) => !v.includes('\0');
 const sellingUnit = z.object({
-    unit_name: z.string().trim().min(1).max(30),
+    unit_name: z.string().trim().min(1).max(30).refine(noNul),
     conversion_rate: z.number().int().min(1).max(2147483647),
-    barcode: z.string().trim().min(1).max(50).nullish(),
+    barcode: z.string().trim().min(1).max(50).refine(noNul).nullish(),
     price: z.number().min(0).max(maxAmount),
 });
 const productInput = z.object({
-    sku: z.string().trim().min(1).max(50),
-    name: z.string().trim().min(1).max(200),
-    base_unit: z.string().trim().min(1).max(20),
+    sku: z.string().trim().min(1).max(50).refine(noNul),
+    name: z.string().trim().min(1).max(200).refine(noNul),
+    base_unit: z.string().trim().min(1).max(20).refine(noNul),
+    min_stock_threshold: nonNegInt.default(0),
     units: z.array(sellingUnit).min(1),
 });
-const productChanges = productInput.pick({ sku: true, name: true }).extend({ is_active: z.boolean() })
+const productChanges = productInput.pick({ sku: true, name: true })
+    .extend({ is_active: z.boolean(), min_stock_threshold: nonNegInt })
     .partial().strict().refine((data) => Object.keys(data).length > 0);
 const unitChanges = sellingUnit.pick({ unit_name: true, barcode: true, price: true })
     .partial().strict().refine((data) => Object.keys(data).length > 0);
@@ -52,7 +57,7 @@ router.post('/', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
 });
 
 router.get('/barcode/:barcode', auth, async (req, res) => {
-    const barcode = z.string().trim().min(1).max(50).safeParse(req.params.barcode);
+    const barcode = z.string().trim().min(1).max(50).refine(noNul).safeParse(req.params.barcode);
     if (!barcode.success) return res.status(400).json({ message: 'Mã vạch không hợp lệ.' });
 
     res.json(await getProductByBarcode(barcode.data));
@@ -64,6 +69,16 @@ router.patch('/:productId', auth, authorize('ADMIN', 'MANAGER'), async (req, res
     if (!productId.success || !input.success) return res.status(400).json({ message: 'Thông tin cập nhật sản phẩm không hợp lệ.' });
 
     res.json(await updateProduct(productId.data, input.data));
+});
+
+router.post('/:productId/units', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
+    const productId = id.safeParse(req.params.productId);
+    const input = sellingUnit.safeParse(req.body);
+    if (!productId.success || !input.success) {
+        return res.status(400).json({ message: 'Thông tin đơn vị bán không hợp lệ.' });
+    }
+
+    res.status(201).json(await addProductUnit(productId.data, input.data));
 });
 
 router.patch('/:productId/units/:unitId', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {

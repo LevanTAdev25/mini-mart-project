@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { z } = require('zod');
 const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/rbac');
-const { listOrders, getOrderDetail } = require('./order.service');
+const { listOrders, getOrderDetail, returnOrder } = require('./order.service');
 
 const date = z.iso.date().refine(value => value >= '0001-01-01');
 const history = z.object({
@@ -13,6 +13,9 @@ const history = z.object({
 }).strict().refine(({ from, to }) => !from || !to || from <= to);
 const orderId = z.string().regex(/^[1-9]\d{0,18}$/)
     .refine(id => id.length < 19 || id <= '9223372036854775807');
+const returnInput = z.strictObject({
+    note: z.string().trim().max(500).refine((v) => !v.includes('\0')).optional(),
+});
 
 router.use(auth, authorize('CASHIER', 'MANAGER', 'ADMIN'), (req, res, next) => {
     if (req.user.role === 'CASHIER') {
@@ -38,6 +41,15 @@ router.get('/:id', async (req, res) => {
     const order = await getOrderDetail({ cashierId: res.locals.cashierId, orderId: id.data });
     if (!order) return res.status(404).json({ message: 'Không tìm thấy hóa đơn.' });
     res.json(order);
+});
+
+router.post('/:id/return', authorize('MANAGER', 'ADMIN'), async (req, res) => {
+    const id = orderId.safeParse(req.params.id);
+    const input = returnInput.safeParse(req.body ?? {});
+    if (!id.success || !input.success) {
+        return res.status(400).json({ message: 'Thông tin hoàn trả hóa đơn không hợp lệ.' });
+    }
+    res.json(await returnOrder({ orderId: id.data, userId: req.user.id, note: input.data.note }));
 });
 
 module.exports = router;

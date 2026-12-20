@@ -1,0 +1,117 @@
+{
+  "operation": "POST /api/pos/checkout",
+  "method": "POST",
+  "path_template": "/api/pos/checkout",
+  "fingerprint": "bdbf8d51",
+  "case_id": "xrQaLY",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"items\": [{\"qty\": 1, \"unit_id\": 1}], \"payments\": [{\"amount\": 0.0, \"method\": \"BANK\"}], \"shiftId\": 1}' http://127.0.0.1:3099/api/pos/checkout",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:3099/api/pos/checkout",
+      "url_template": "http://127.0.0.1:3099/api/pos/checkout",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "xrQaLY",
+        "Content-Type": "application/json",
+        "Content-Length": "100"
+      },
+      "response": {
+        "status_code": 400,
+        "headers": {
+          "content-security-policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests",
+          "cross-origin-opener-policy": "same-origin",
+          "cross-origin-resource-policy": "same-origin",
+          "origin-agent-cluster": "?1",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "x-content-type-options": "nosniff",
+          "x-dns-prefetch-control": "off",
+          "x-download-options": "noopen",
+          "x-frame-options": "SAMEORIGIN",
+          "x-permitted-cross-domain-policies": "none",
+          "x-xss-protection": "0",
+          "access-control-allow-origin": "*",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "85",
+          "etag": "W/\"55-TeD6fwWe49SCvQMTxhCT6cRHPP8\"",
+          "date": "Sun, 20 Dec 2026 16:10:16 GMT",
+          "connection": "keep-alive",
+          "keep-alive": "timeout=5"
+        },
+        "body": "{\"message\":\"T\u1ed5ng s\u1ed1 ti\u1ec1n thanh to\u00e1n ph\u1ea3i b\u1eb1ng t\u1ed5ng ti\u1ec1n \u0111\u01a1n h\u00e0ng.\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "positive_data_acceptance",
+          "status": "failure",
+          "message": "Schema-valid request rejected\n\nValid data should have been accepted\nExpected: 2xx, 3xx, 401, 403, 404, 409, 429, 5xx"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.001713500008918345,
+          "mode": "positive"
+        },
+        "components": {
+          "BODY": "positive"
+        },
+        "phase": {
+          "name": "fuzzing",
+          "data": {
+            "type": "FuzzingPhaseData",
+            "description": "Positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": []
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/pos/checkout",
+      "path_parameters": {},
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "json",
+        "value": {
+          "items": [
+            {
+              "qty": 1,
+              "unit_id": 1
+            }
+          ],
+          "payments": [
+            {
+              "amount": 0.0,
+              "method": "BANK"
+            }
+          ],
+          "shiftId": 1
+        }
+      },
+      "media_type": "application/json",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /api/pos/checkout",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": [
+    "Kh0oP8"
+  ]
+}

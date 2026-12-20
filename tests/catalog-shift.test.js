@@ -1,7 +1,7 @@
 jest.mock('../src/config/prisma', () => ({
     $transaction: jest.fn(),
-    product: { findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
-    productUnit: { findFirst: jest.fn(), update: jest.fn() },
+    product: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
+    productUnit: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
     shift: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn() },
     payment: { aggregate: jest.fn() },
 }));
@@ -44,6 +44,7 @@ test('a manager can create a product with its selling unit', async () => {
         sku: product.sku,
         name: product.name,
         base_unit: product.base_unit,
+        min_stock_threshold: 0,
         available_base_qty: 0,
         units: [{ id: 8, unit_name: 'bottle', conversion_rate: 1, barcode: null, price: '10000.00' }],
     });
@@ -60,6 +61,16 @@ test('a duplicate barcode returns a conflict', async () => {
 test('a cashier cannot create a product', async () => {
     await request(app).post('/api/products')
         .set('Authorization', authorization('CASHIER')).send(product).expect(403);
+    expect(prisma.product.create).not.toHaveBeenCalled();
+});
+
+test('POST /api/products rejects NUL bytes with 400 before hitting Prisma', async () => {
+    const bad = {
+        ...product,
+        units: [{ unit_name: 'bad\u0000unit', conversion_rate: 1, price: 10000 }],
+    };
+    await request(app).post('/api/products')
+        .set('Authorization', authorization('MANAGER')).send(bad).expect(400);
     expect(prisma.product.create).not.toHaveBeenCalled();
 });
 
@@ -88,8 +99,43 @@ test('a manager can stop selling a product without deleting it', async () => {
     expect(prisma.product.update).toHaveBeenCalledWith({
         where: { id: 3 },
         data: { isActive: false },
-        select: { id: true, sku: true, name: true, baseUnit: true, isActive: true },
+        select: { id: true, sku: true, name: true, baseUnit: true, minStockThreshold: true, isActive: true },
     });
+});
+
+test('a manager can update min_stock_threshold and add a new selling unit', async () => {
+    prisma.product.update.mockResolvedValueOnce({
+        id: 3, sku: 'WATER500', name: 'Water', baseUnit: 'bottle', minStockThreshold: 10, isActive: true,
+    });
+    const updated = await request(app).patch('/api/products/3')
+        .set('Authorization', authorization('MANAGER')).send({ min_stock_threshold: 10 }).expect(200);
+    expect(updated.body).toMatchObject({ id: 3, min_stock_threshold: 10 });
+
+    const newUnit = { id: 9, unitName: 'pack', conversionRate: 6, barcode: '8930001', price: '55000.00' };
+    prisma.product.findUnique.mockResolvedValueOnce({ id: 3 });
+    prisma.productUnit.create.mockResolvedValueOnce(newUnit);
+    const added = await request(app).post('/api/products/3/units')
+        .set('Authorization', authorization('MANAGER'))
+        .send({ unit_name: 'pack', conversion_rate: 6, barcode: '8930001', price: 55000 })
+        .expect(201);
+    expect(added.body).toEqual({
+        id: 9, unit_name: 'pack', conversion_rate: 6, barcode: '8930001', price: '55000.00',
+    });
+
+    prisma.product.findUnique.mockResolvedValueOnce(null);
+    await request(app).post('/api/products/999/units')
+        .set('Authorization', authorization('MANAGER'))
+        .send({ unit_name: 'pack', conversion_rate: 6, price: 55000 })
+        .expect(404);
+
+    prisma.product.findUnique.mockResolvedValueOnce({ id: 3 });
+    prisma.productUnit.create.mockRejectedValueOnce(
+        Object.assign(new Error('dup'), { code: 'P2002', meta: { target: ['barcode'] } })
+    );
+    await request(app).post('/api/products/3/units')
+        .set('Authorization', authorization('MANAGER'))
+        .send({ unit_name: 'pack', conversion_rate: 6, barcode: '8930001', price: 55000 })
+        .expect(409);
 });
 
 test('a cashier can look up an active selling unit by barcode', async () => {
@@ -213,7 +259,7 @@ test.each([
         .send({ shiftId: 7, actualCash: expectedCash })
         .expect(200, { expected: expectedCash, actual: expectedCash, variance: 0 });
 
-    const cashWhere = { method: 'CASH', order: { shiftId: 7 } };
+    const cashWhere = { method: 'CASH', order: { shiftId: 7, status: 'COMPLETED' } };
     expect(prisma.payment.aggregate).toHaveBeenCalledWith({ _sum: { amount: true }, where: cashWhere });
     expect(tx.payment.aggregate).toHaveBeenCalledWith({ _sum: { amount: true }, where: cashWhere });
 });
@@ -274,12 +320,15 @@ test('a manager can filter history by cashier and status and request the next pa
 
 test('shift history prevents access outside the authorized role and cashier scope', async () => {
     await request(app).get('/api/shifts/history').expect(401);
-    await request(app).get('/api/shifts/history').set('Authorization', authorization('ADMIN')).expect(403);
+    await request(app).get('/api/shifts/history').set('Authorization', authorization('OTHER')).expect(403);
     await request(app).get('/api/shifts/history?cashierId=3')
         .set('Authorization', authorization('CASHIER')).expect(403);
     const tokenWithoutId = jwt.sign({ role: 'CASHIER', tokenUse: 'access' }, secret);
     await request(app).get('/api/shifts/history').set('Authorization', 'Bearer ' + tokenWithoutId).expect(401);
     expect(prisma.shift.findMany).not.toHaveBeenCalled();
+
+    prisma.shift.findMany.mockResolvedValueOnce([]);
+    await request(app).get('/api/shifts/history').set('Authorization', authorization('ADMIN')).expect(200);
 });
 
 test.each(['status=UNKNOWN', 'page=0', 'pageSize=101', 'cashierId=0'])('shift history rejects %s', async query => {
@@ -314,12 +363,19 @@ test('a manager can review cash discrepancies and approve a pending shift', asyn
     });
 });
 
-test.each(['CASHIER', 'ADMIN'])('%s cannot view or approve pending shifts', async role => {
-    const token = authorization(role);
-    await request(app).get('/api/shifts/pending').set('Authorization', token).expect(403);
-    await request(app).post('/api/shifts/approve').set('Authorization', token).send({ shiftId: 7 }).expect(403);
+test('CASHIER cannot view or approve pending shifts, while ADMIN can', async () => {
+    const cashier = authorization('CASHIER');
+    await request(app).get('/api/shifts/pending').set('Authorization', cashier).expect(403);
+    await request(app).post('/api/shifts/approve').set('Authorization', cashier).send({ shiftId: 7 }).expect(403);
     expect(prisma.shift.findMany).not.toHaveBeenCalled();
     expect(prisma.shift.updateMany).not.toHaveBeenCalled();
+
+    const admin = authorization('ADMIN');
+    prisma.shift.findMany.mockResolvedValueOnce([]);
+    prisma.shift.updateMany.mockResolvedValueOnce({ count: 1 });
+    await request(app).get('/api/shifts/pending').set('Authorization', admin).expect(200, []);
+    await request(app).post('/api/shifts/approve').set('Authorization', admin).send({ shiftId: 7 })
+        .expect(200, { shiftId: 7, status: 'CLOSED' });
 });
 
 test('shift approval requires authentication and a valid shift ID', async () => {

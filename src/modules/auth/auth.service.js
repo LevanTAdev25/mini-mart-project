@@ -34,7 +34,7 @@ async function login(username, password) {
         where: { username, isActive: true },
         select: { id: true, username: true, passwordHash: true, role: true },
     });
-    if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
+    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
         const err = new Error('Tên đăng nhập hoặc mật khẩu không đúng.');
         err.status = 401;
         throw err;
@@ -86,4 +86,41 @@ async function cleanupExpiredTokens() {
     return deleted.count;
 }
 
-module.exports = { login, refreshAccessToken, revokeToken, revokeAllTokens, cleanupExpiredTokens };
+async function getProfile(userId) {
+    const user = await prisma.user.findFirst({
+        where: { id: userId, isActive: true },
+        select: { id: true, username: true, fullName: true, role: true, isActive: true, createdAt: true },
+    });
+    if (!user) {
+        throw Object.assign(new Error('Mã xác thực không hợp lệ hoặc đã hết hạn.'), { status: 401 });
+    }
+    return user;
+}
+
+async function changePassword(userId, currentPassword, newPassword) {
+    const user = await prisma.user.findFirst({
+        where: { id: userId, isActive: true },
+        select: { id: true, passwordHash: true },
+    });
+    if (!user) {
+        throw Object.assign(new Error('Mã xác thực không hợp lệ hoặc đã hết hạn.'), { status: 401 });
+    }
+    if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+        throw Object.assign(new Error('Mật khẩu hiện tại không đúng.'), { status: 401 });
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await prisma.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+        await tx.refreshToken.deleteMany({ where: { userId } });
+    });
+}
+
+module.exports = {
+    login,
+    refreshAccessToken,
+    revokeToken,
+    revokeAllTokens,
+    cleanupExpiredTokens,
+    getProfile,
+    changePassword,
+};

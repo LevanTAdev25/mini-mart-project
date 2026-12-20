@@ -1,0 +1,103 @@
+{
+  "operation": "GET /api/reports/top-products",
+  "method": "GET",
+  "path_template": "/api/reports/top-products",
+  "fingerprint": "deaad1c7",
+  "case_id": "TwmLDP",
+  "code_sample": "curl -X GET -H 'Authorization: [Filtered]' 'http://127.0.0.1:3099/api/reports/top-products?from=2000-01-01&to=1999-01-01'",
+  "sequence": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:3099/api/reports/top-products?from=2000-01-01&to=1999-01-01",
+      "url_template": "http://127.0.0.1:3099/api/reports/top-products",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "TwmLDP"
+      },
+      "response": {
+        "status_code": 400,
+        "headers": {
+          "content-security-policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests",
+          "cross-origin-opener-policy": "same-origin",
+          "cross-origin-resource-policy": "same-origin",
+          "origin-agent-cluster": "?1",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "x-content-type-options": "nosniff",
+          "x-dns-prefetch-control": "off",
+          "x-download-options": "noopen",
+          "x-frame-options": "SAMEORIGIN",
+          "x-permitted-cross-domain-policies": "none",
+          "x-xss-protection": "0",
+          "access-control-allow-origin": "*",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "68",
+          "etag": "W/\"44-Mr/ws16rEEUM3J3LQ3DH1YTq0qI\"",
+          "date": "Sun, 20 Dec 2026 16:09:29 GMT",
+          "connection": "keep-alive",
+          "keep-alive": "timeout=5"
+        },
+        "body": "{\"message\":\"B\u1ed9 l\u1ecdc s\u1ea3n ph\u1ea9m b\u00e1n ch\u1ea1y kh\u00f4ng h\u1ee3p l\u1ec7.\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "positive_data_acceptance",
+          "status": "failure",
+          "message": "Schema-valid request rejected\n\nValid data should have been accepted\nExpected: 2xx, 3xx, 401, 403, 404, 409, 429, 5xx"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.0005273999995552003,
+          "mode": "positive"
+        },
+        "components": {
+          "QUERY": "positive"
+        },
+        "phase": {
+          "name": "fuzzing",
+          "data": {
+            "type": "FuzzingPhaseData",
+            "description": "Positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": []
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/reports/top-products",
+      "path_parameters": {},
+      "query": {
+        "from": "2000-01-01",
+        "to": "1999-01-01"
+      },
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "none"
+      },
+      "media_type": null,
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "GET /api/reports/top-products",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": [
+    "0I1ROB"
+  ]
+}

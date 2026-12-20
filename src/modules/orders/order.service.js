@@ -110,4 +110,80 @@ async function getOrderDetail({ cashierId, orderId }) {
     };
 }
 
-module.exports = { listOrders, getOrderDetail };
+async function returnOrder({ orderId, userId, note }) {
+    const id = BigInt(orderId);
+    return prisma.$transaction(async (tx) => {
+        const [order] = await tx.$queryRaw`
+            SELECT id, status FROM orders WHERE id = ${id} FOR UPDATE
+        `;
+        if (!order) {
+            throw Object.assign(new Error('Không tìm thấy hóa đơn.'), { status: 404 });
+        }
+        if (order.status !== 'COMPLETED') {
+            throw Object.assign(new Error('Hóa đơn này đã được hoàn trả hoặc không thể hoàn.'), { status: 409 });
+        }
+
+        const saleMovements = await tx.stockMovement.findMany({
+            where: { referenceType: 'ORDER', referenceId: id, type: 'SALE' },
+            orderBy: { id: 'asc' },
+            select: { productId: true, batchId: true, qtyChange: true, unitCost: true },
+        });
+        const restorable = saleMovements.filter((m) => m.batchId != null);
+        const batchIds = [...new Set(restorable.map((m) => m.batchId))].sort((a, b) => a - b);
+
+        const remainingMap = new Map();
+        if (batchIds.length > 0) {
+            const locked = await tx.$queryRaw`
+                SELECT id, remaining_qty FROM inventory_batches
+                WHERE id = ANY(${batchIds}::int[])
+                ORDER BY id
+                FOR UPDATE
+            `;
+            for (const b of locked) remainingMap.set(b.id, b.remaining_qty);
+        }
+
+        const returnMovements = [];
+        for (const m of restorable) {
+            const restoreQty = Math.abs(m.qtyChange);
+            const beforeQty = remainingMap.get(m.batchId);
+            if (beforeQty === undefined) continue;
+            const afterQty = beforeQty + restoreQty;
+            remainingMap.set(m.batchId, afterQty);
+            returnMovements.push({
+                productId: m.productId,
+                batchId: m.batchId,
+                type: 'RETURN',
+                qtyChange: restoreQty,
+                beforeQty,
+                afterQty,
+                referenceType: 'ORDER_RETURN',
+                referenceId: id,
+                unitCost: m.unitCost,
+                note: note || null,
+                createdBy: userId,
+            });
+        }
+
+        // Preserve batch status (e.g., EXPIRED) so returned expired stock is never resold.
+        for (const batchId of batchIds) {
+            if (remainingMap.has(batchId)) {
+                await tx.inventoryBatch.update({
+                    where: { id: batchId },
+                    data: { remainingQty: remainingMap.get(batchId) },
+                });
+            }
+        }
+        if (returnMovements.length > 0) {
+            await tx.stockMovement.createMany({ data: returnMovements });
+        }
+
+        await tx.order.update({ where: { id }, data: { status: 'REFUNDED' } });
+        return {
+            orderId: String(order.id),
+            status: 'REFUNDED',
+            restoredMovements: returnMovements.length,
+        };
+    });
+}
+
+module.exports = { listOrders, getOrderDetail, returnOrder };

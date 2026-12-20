@@ -1,7 +1,15 @@
-jest.mock('../src/config/prisma', () => ({
-    user: { create: jest.fn(), findFirst: jest.fn() },
-    refreshToken: { create: jest.fn() },
-}));
+const mockPrisma = {
+    user: {
+        create: jest.fn(),
+        findFirst: jest.fn(),
+        findMany: jest.fn(),
+        findUnique: jest.fn(),
+        update: jest.fn(),
+    },
+    refreshToken: { create: jest.fn(), deleteMany: jest.fn() },
+    $transaction: jest.fn((fn) => fn(mockPrisma)),
+};
+jest.mock('../src/config/prisma', () => mockPrisma);
 
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -23,7 +31,10 @@ beforeAll(() => {
     });
 });
 
-beforeEach(() => jest.resetAllMocks());
+beforeEach(() => {
+    jest.resetAllMocks();
+    prisma.$transaction.mockImplementation((fn) => fn(prisma));
+});
 afterAll(() => jest.restoreAllMocks());
 
 test('login returns a Vietnamese message when the JSON has a trailing comma', async () => {
@@ -112,4 +123,38 @@ test('an existing username returns a conflict', async () => {
     prisma.user.create.mockRejectedValueOnce(Object.assign(new Error('Unique violation'), { code: 'P2002' }));
     await request(app).post('/api/users')
         .set('Authorization', bearer('ADMIN')).send(credentials).expect(409);
+});
+
+test('admin can list, update, deactivate (revoking tokens), and reset employee password', async () => {
+    prisma.user.findMany.mockResolvedValueOnce([
+        { id: 2, username: 'cashier_01', fullName: 'An', role: 'CASHIER', isActive: true, createdAt: '2026-12-01T00:00:00.000Z' },
+    ]);
+    const list = await request(app).get('/api/users?role=CASHIER&isActive=true')
+        .set('Authorization', bearer('ADMIN')).expect(200);
+    expect(list.body).toMatchObject({ page: 1, pageSize: 20, hasMore: false });
+    expect(list.body.rows).toHaveLength(1);
+
+    await request(app).patch('/api/users/1').set('Authorization', bearer('ADMIN'))
+        .send({ isActive: false }).expect(400);
+    await request(app).patch('/api/users/1').set('Authorization', bearer('ADMIN'))
+        .send({ role: 'CASHIER' }).expect(400);
+
+    prisma.user.findUnique.mockResolvedValueOnce({ id: 9, role: 'ADMIN' });
+    await request(app).patch('/api/users/9').set('Authorization', bearer('ADMIN'))
+        .send({ isActive: false }).expect(403);
+
+    prisma.user.findUnique.mockResolvedValueOnce({ id: 2, role: 'CASHIER' });
+    prisma.user.update.mockResolvedValueOnce({ id: 2, username: 'cashier_01', fullName: 'An', role: 'MANAGER', isActive: false });
+    prisma.refreshToken.deleteMany.mockResolvedValueOnce({ count: 2 });
+    const updated = await request(app).patch('/api/users/2').set('Authorization', bearer('ADMIN'))
+        .send({ role: 'MANAGER', isActive: false }).expect(200);
+    expect(updated.body).toMatchObject({ id: 2, role: 'MANAGER', isActive: false });
+    expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { userId: 2 } });
+
+    prisma.user.findUnique.mockResolvedValueOnce({ id: 2, role: 'MANAGER' });
+    prisma.user.update.mockResolvedValueOnce({});
+    prisma.refreshToken.deleteMany.mockResolvedValueOnce({ count: 1 });
+    await request(app).patch('/api/users/2/reset-password').set('Authorization', bearer('ADMIN'))
+        .send({ newPassword: 'new-strong-password' }).expect(204);
+    expect(prisma.refreshToken.deleteMany).toHaveBeenCalledTimes(2);
 });

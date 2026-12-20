@@ -1,0 +1,118 @@
+{
+  "operation": "PATCH /api/users/{id}",
+  "method": "PATCH",
+  "path_template": "/api/users/{id}",
+  "fingerprint": "540e252b",
+  "case_id": "tTNbow",
+  "code_sample": "curl -X PATCH -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"fullName\": \"0\", \"isActive\": false, \"role\": \"CASHIER\"}' http://127.0.0.1:3099/api/users/1",
+  "sequence": [
+    {
+      "method": "PATCH",
+      "url": "http://127.0.0.1:3099/api/users/1",
+      "url_template": "http://127.0.0.1:3099/api/users/{id}",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "tTNbow",
+        "Content-Type": "application/json",
+        "Content-Length": "55"
+      },
+      "response": {
+        "status_code": 400,
+        "headers": {
+          "content-security-policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests",
+          "cross-origin-opener-policy": "same-origin",
+          "cross-origin-resource-policy": "same-origin",
+          "origin-agent-cluster": "?1",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "x-content-type-options": "nosniff",
+          "x-dns-prefetch-control": "off",
+          "x-download-options": "noopen",
+          "x-frame-options": "SAMEORIGIN",
+          "x-permitted-cross-domain-policies": "none",
+          "x-xss-protection": "0",
+          "access-control-allow-origin": "*",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "85",
+          "etag": "W/\"55-vU+fyTETj86gBd+4wrSFpWH7oi0\"",
+          "date": "Sun, 20 Dec 2026 16:09:11 GMT",
+          "connection": "keep-alive",
+          "keep-alive": "timeout=5"
+        },
+        "body": "{\"message\":\"Kh\u00f4ng th\u1ec3 t\u1ef1 kh\u00f3a ho\u1eb7c thay \u0111\u1ed5i vai tr\u00f2 c\u1ee7a ch\u00ednh m\u00ecnh.\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "positive_data_acceptance",
+          "status": "failure",
+          "message": "Schema-valid request rejected\n\nValid data should have been accepted\nExpected: 2xx, 3xx, 401, 403, 404, 409, 429, 5xx"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 1.4399993233382702e-05,
+          "mode": "positive"
+        },
+        "components": {
+          "PATH": "positive",
+          "HEADER": "positive",
+          "BODY": "positive"
+        },
+        "phase": {
+          "name": "coverage",
+          "data": {
+            "type": "CoveragePhaseData",
+            "description": "Minimum value",
+            "location": null,
+            "parameter": "id",
+            "parameter_location": "PATH",
+            "scenario": "minimum_value"
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {
+          "PATH": {
+            "id": 1
+          },
+          "HEADER": {
+            "Authorization": "[Filtered]"
+          }
+        }
+      },
+      "path": "/api/users/{id}",
+      "path_parameters": {
+        "id": "1"
+      },
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "json",
+        "value": {
+          "fullName": "0",
+          "isActive": false,
+          "role": "CASHIER"
+        }
+      },
+      "media_type": "application/json",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "PATCH /api/users/{id}",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": [
+    "sfk5LE"
+  ]
+}

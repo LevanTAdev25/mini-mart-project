@@ -5,7 +5,7 @@ const { fromCents, maxCents, toCents, toMoney } = require('../../utils/money');
 async function cashRevenueForShift(db, shiftId) {
     const agg = await db.payment.aggregate({
         _sum: { amount: true },
-        where: { method: 'CASH', order: { shiftId } },
+        where: { method: 'CASH', order: { shiftId, status: 'COMPLETED' } },
     });
     return agg._sum.amount ?? '0.00';
 }

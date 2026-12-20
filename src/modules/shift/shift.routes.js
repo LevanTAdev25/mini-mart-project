@@ -11,7 +11,7 @@ const opening = z.object({ openingCash: cash });
 const closing = z.object({
     shiftId,
     actualCash: cash,
-    note: z.string().trim().optional(),
+    note: z.string().trim().refine((v) => !v.includes('\0')).optional(),
 });
 const approval = z.object({ shiftId });
 const history = z.object({
@@ -21,7 +21,7 @@ const history = z.object({
     pageSize: z.coerce.number().int().min(1).max(100).default(20),
 }).strict();
 
-router.use(auth, authorize('CASHIER', 'MANAGER'));
+router.use(auth, authorize('CASHIER', 'MANAGER', 'ADMIN'));
 
 router.get('/current', async (req, res) => {
     res.json(await getCurrentShift(req.user.id));
@@ -59,11 +59,11 @@ router.post('/close', async (req, res) => {
     res.json(await closeShift({ ...input.data, cashierId: req.user.id }));
 });
 
-router.get('/pending', authorize('MANAGER'), async (req, res) => {
+router.get('/pending', authorize('MANAGER', 'ADMIN'), async (req, res) => {
     res.json(await listPendingShifts());
 });
 
-router.post('/approve', authorize('MANAGER'), async (req, res) => {
+router.post('/approve', authorize('MANAGER', 'ADMIN'), async (req, res) => {
     const input = approval.safeParse(req.body);
     if (!input.success) return res.status(400).json({ message: 'Mã ca không hợp lệ.' });
 

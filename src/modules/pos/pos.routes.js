@@ -13,6 +13,7 @@ const checkoutInput = z.object({
         method: z.enum(['CASH', 'BANK', 'MIXED']),
         amount: z.number().min(0).max(maxAmount),
     })).min(1),
+    discountAmount: z.number().min(0).max(maxAmount).default(0),
 });
 
 router.post('/checkout', auth, authorize('CASHIER', 'MANAGER'), async (req, res) => {

@@ -133,3 +133,14 @@ test('shift closes without a variance when decimal cash totals match', async () 
         }),
     });
 });
+
+test('checkout applies discountAmount and rejects discount exceeding subtotal', async () => {
+    const discounted = { ...request, discountAmount: 0.05, payments: [{ method: 'CASH', amount: 0.25 }] };
+    await expect(checkout(discounted)).resolves.toMatchObject({ orderId: '42', total: 0.25 });
+    expect(tx.order.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ subtotal: '0.30', discountTotal: '0.05', total: '0.25' }),
+    }));
+
+    const tooMuch = { ...request, discountAmount: 0.31, payments: [{ method: 'CASH', amount: 0 }] };
+    await expect(checkout(tooMuch)).rejects.toMatchObject({ status: 400 });
+});

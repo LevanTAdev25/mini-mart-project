@@ -1,5 +1,5 @@
 const mockPrisma = {
-    user: { findFirst: jest.fn() },
+    user: { findFirst: jest.fn(), update: jest.fn() },
     refreshToken: { findUnique: jest.fn(), deleteMany: jest.fn(), create: jest.fn() },
     $queryRaw: jest.fn(),
     $transaction: jest.fn((fn) => fn(mockPrisma)),
@@ -134,14 +134,70 @@ test('cleanupExpiredTokens deletes tokens with expiresAt <= now', async () => {
     });
 });
 
-test('sales reports require admin access and valid date or shift filters', async () => {
+test('sales reports require admin or manager access and valid date or shift filters', async () => {
     const path = '/api/reports/sales';
-    await request(app).get(path + '?shiftId=7').set('Authorization', authorization('MANAGER')).expect(403);
+    await request(app).get(path + '?shiftId=7').set('Authorization', authorization('CASHIER')).expect(403);
     await request(app).get(path + '?from=2026-12-31&to=2026-12-01')
         .set('Authorization', authorization('ADMIN')).expect(400);
     await request(app).get(path + '?from=2026-12-01&shiftId=7')
         .set('Authorization', authorization('ADMIN')).expect(400);
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
+
+    prisma.$queryRaw.mockResolvedValueOnce([]);
+    await request(app).get(path + '?shiftId=7').set('Authorization', authorization('MANAGER')).expect(200);
+});
+
+test('healthcheck, /auth/me, and /auth/change-password work as expected', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([{ '?column?': 1 }]);
+    await request(app).get('/health').expect(200, { status: 'ok' });
+    prisma.$queryRaw.mockRejectedValueOnce(new Error('db down'));
+    await request(app).get('/health').expect(503, { status: 'error' });
+
+    const profile = { id: 14, username: 'staff', fullName: 'Staff A', role: 'CASHIER', isActive: true, createdAt: '2026-12-01T00:00:00.000Z' };
+    prisma.user.findFirst.mockResolvedValueOnce(profile);
+    await request(app).get('/api/auth/me').set('Authorization', authorization('CASHIER')).expect(200, profile);
+
+    const hash = bcrypt.hashSync('old-password', 4);
+    prisma.user.findFirst.mockResolvedValueOnce({ id: 14, passwordHash: hash });
+    await request(app).post('/api/auth/change-password').set('Authorization', authorization('CASHIER'))
+        .send({ currentPassword: 'wrong-password', newPassword: 'new-strong-password' }).expect(401);
+
+    prisma.user.findFirst.mockResolvedValueOnce({ id: 14, passwordHash: hash });
+    prisma.user.update.mockResolvedValueOnce({});
+    prisma.refreshToken.deleteMany.mockResolvedValueOnce({ count: 2 });
+    await request(app).post('/api/auth/change-password').set('Authorization', authorization('CASHIER'))
+        .send({ currentPassword: 'old-password', newPassword: 'new-strong-password' }).expect(204);
+    expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { userId: 14 } });
+});
+
+test('sales Excel export, top-products, and inventory-valuation reports return valid responses', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([
+        { bucket: '2026-12-01', orderCount: 2, revenue: '30000.00', cogs: '20000.00', grossProfit: '10000.00', ordersWithoutCost: 0 },
+    ]);
+    const exp = await request(app).get('/api/reports/sales/export?from=2026-12-01&to=2026-12-31')
+        .set('Authorization', authorization('MANAGER')).expect(200);
+    expect(exp.headers['content-type']).toContain('spreadsheetml.sheet');
+    expect(exp.headers['content-disposition']).toContain('sales-report.xlsx');
+
+    prisma.$queryRaw.mockResolvedValueOnce([
+        { productId: 1, sku: 'W1', name: 'Water', totalBaseQty: 5, revenue: '50000.00' },
+    ]);
+    const top = await request(app).get('/api/reports/top-products?from=2026-12-01&to=2026-12-31&limit=5&sortBy=qty')
+        .set('Authorization', authorization('MANAGER')).expect(200);
+    expect(top.body).toEqual({
+        sortBy: 'qty',
+        limit: 5,
+        rows: [{ productId: 1, sku: 'W1', name: 'Water', totalBaseQty: 5, revenue: '50000.00' }],
+    });
+
+    prisma.$queryRaw.mockResolvedValueOnce([
+        { productId: 1, sku: 'W1', name: 'Water', baseUnit: 'bottle', totalBaseQty: 10, totalValue: '80000.50' },
+        { productId: 2, sku: 'M1', name: 'Milk', baseUnit: 'box', totalBaseQty: 2, totalValue: '20000.25' },
+    ]);
+    const val = await request(app).get('/api/reports/inventory-valuation')
+        .set('Authorization', authorization('ADMIN')).expect(200);
+    expect(val.body.grandTotalValue).toBe('100000.75');
+    expect(val.body.items).toHaveLength(2);
 });
 
 test('sales report returns exact decimal strings and exposes missing historical cost', async () => {
@@ -158,4 +214,12 @@ test('sales report returns exact decimal strings and exposes missing historical 
     expect(params).toContain('2026-12-01');
     expect(params).toContain('2026-12-31');
     expect(params).toContain('shift');
+});
+
+test('undeclared HTTP methods on declared routes return 405 with Allow header, unknown paths return 404', async () => {
+    const me = await request(app).trace('/api/auth/me').expect(405);
+    expect(me.headers.allow).toContain('GET');
+    const health = await request(app).trace('/health').expect(405);
+    expect(health.headers.allow).toContain('GET');
+    await request(app).get('/api/unknown-route').expect(404);
 });

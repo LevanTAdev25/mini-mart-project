@@ -1,0 +1,119 @@
+{
+  "operation": "POST /api/users",
+  "method": "POST",
+  "path_template": "/api/users",
+  "fingerprint": "1ad64ef6",
+  "case_id": "RaQNpq",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"username\": \"thu_ngan_01\", \"password\": \"[Filtered]\", \"fullName\": \"\\u00a7o\"}' http://127.0.0.1:3099/api/users",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:3099/api/users",
+      "url_template": "http://127.0.0.1:3099/api/users",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "RaQNpq",
+        "Content-Type": "application/json",
+        "Content-Length": "375"
+      },
+      "response": {
+        "status_code": 400,
+        "headers": {
+          "content-security-policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests",
+          "cross-origin-opener-policy": "same-origin",
+          "cross-origin-resource-policy": "same-origin",
+          "origin-agent-cluster": "?1",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "x-content-type-options": "nosniff",
+          "x-dns-prefetch-control": "off",
+          "x-download-options": "noopen",
+          "x-frame-options": "SAMEORIGIN",
+          "x-permitted-cross-domain-policies": "none",
+          "x-xss-protection": "0",
+          "access-control-allow-origin": "*",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "68",
+          "etag": "W/\"44-obGK/HAze0BH/pX2HDKtof9Qsi0\"",
+          "date": "Sun, 20 Dec 2026 16:09:24 GMT",
+          "connection": "keep-alive",
+          "keep-alive": "timeout=5"
+        },
+        "body": "{\"message\":\"Th\u00f4ng tin t\u00e0i kho\u1ea3n nh\u00e2n vi\u00ean kh\u00f4ng h\u1ee3p l\u1ec7.\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "positive_data_acceptance",
+          "status": "failure",
+          "message": "Schema-valid request rejected\n\nValid data should have been accepted\nExpected: 2xx, 3xx, 401, 403, 404, 409, 429, 5xx"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.004408900014823303,
+          "mode": "positive"
+        },
+        "components": {
+          "BODY": "positive"
+        },
+        "phase": {
+          "name": "fuzzing",
+          "data": {
+            "type": "FuzzingPhaseData",
+            "description": "Positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": []
+          }
+        },
+        "pool_draws": [
+          {
+            "location": "body",
+            "parameter_name": "username",
+            "resource_name": "User",
+            "resource_field": "username",
+            "source_operation": "POST /api/users",
+            "source_status": 201,
+            "source_identity": null,
+            "source_input": true,
+            "source_query": null
+          }
+        ],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/users",
+      "path_parameters": {},
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "json",
+        "value": {
+          "username": "thu_ngan_01",
+          "password": "[Filtered]",
+          "fullName": "\u00a7o"
+        }
+      },
+      "media_type": "application/json",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /api/users",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": [
+    "iRAJTk"
+  ]
+}

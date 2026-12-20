@@ -1,4 +1,21 @@
 paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      security: []
+      responses:
+        '200':
+          description: Service and database are healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, example: ok }
+        '503':
+          description: Database unavailable
   /api/auth/login:
     post:
       tags: [Auth]
@@ -12,8 +29,8 @@ paths:
               type: object
               required: [username, password]
               properties:
-                username: { type: string, minLength: 1, maxLength: 50, example: your_username }
-                password: { type: string, minLength: 1, format: password, example: your_password }
+                username: { type: string, minLength: 1, maxLength: 50, pattern: '^[^\x00]*[^\s\x00][^\x00]*$', example: your_username }
+                password: { type: string, minLength: 1, format: password, pattern: '^[^\x00]*$', example: your_password }
       responses:
         '200':
           description: Sign-in succeeded. Use accessToken for authenticated calls and refreshToken to obtain a new access token.
@@ -33,6 +50,7 @@ paths:
                       role: { type: string, enum: [ADMIN, MANAGER, CASHIER] }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/auth/refresh:
     post:
       tags: [Auth]
@@ -46,7 +64,7 @@ paths:
               type: object
               required: [refreshToken]
               properties:
-                refreshToken: { type: string, minLength: 1 }
+                refreshToken: { type: string, minLength: 1, pattern: '^[^\x00]*$' }
       responses:
         '200':
           description: Rotates the refresh token and returns a new token pair for the active user
@@ -60,6 +78,7 @@ paths:
                   refreshToken: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/auth/logout:
     post:
       tags: [Auth]
@@ -86,7 +105,70 @@ paths:
         '204':
           description: All refresh tokens for the current user revoked. Existing access tokens remain valid until expiry.
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current authenticated user profile
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, username, fullName, role, isActive, createdAt]
+                properties:
+                  id: { $ref: '#/components/schemas/PositiveInteger' }
+                  username: { type: string }
+                  fullName: { type: string, nullable: true }
+                  role: { type: string, enum: [ADMIN, MANAGER, CASHIER] }
+                  isActive: { type: boolean }
+                  createdAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Change current user password and revoke all refresh tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, format: password, minLength: 1 }
+                newPassword: { type: string, format: password, minLength: 8, maxLength: 72 }
+      responses:
+        '204':
+          description: Password changed and all refresh tokens revoked
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/users:
+    get:
+      tags: [Users]
+      summary: List user accounts
+      description: Requires ADMIN.
+      parameters:
+        - name: role
+          in: query
+          schema: { type: string, enum: [ADMIN, MANAGER, CASHIER] }
+        - name: isActive
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 2147483647, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Paginated user list
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Users]
       summary: Create an employee account
@@ -100,14 +182,15 @@ paths:
               additionalProperties: false
               required: [username, password]
               properties:
-                username: { type: string, minLength: 1, maxLength: 50, example: thu_ngan_01 }
+                username: { type: string, minLength: 1, maxLength: 50, pattern: '^[^\x00]*[^\s\x00][^\x00]*$', example: thu_ngan_01 }
                 password:
                   type: string
                   format: password
                   minLength: 8
                   maxLength: 72
+                  pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
                   description: Maximum 72 bytes when encoded as UTF-8.
-                fullName: { type: string, minLength: 1, maxLength: 100, example: Nguyen Van An }
+                fullName: { type: string, minLength: 1, maxLength: 100, pattern: '^[^\x00]*[^\s\x00][^\x00]*$', example: Nguyen Van An }
                 role: { type: string, enum: [CASHIER, MANAGER], default: CASHIER }
       responses:
         '201':
@@ -130,6 +213,62 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/users/{id}:
+    patch:
+      tags: [Users]
+      summary: Update employee fullName, role, or active status
+      description: Requires ADMIN. Deactivating an account revokes all its refresh tokens. Cannot self-deactivate or self-change role, or modify another ADMIN account.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/PositiveInteger' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                fullName: { type: string, minLength: 1, maxLength: 100, nullable: true }
+                role: { type: string, enum: [MANAGER, CASHIER] }
+                isActive: { type: boolean }
+      responses:
+        '200':
+          description: Updated employee account
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/users/{id}/reset-password:
+    patch:
+      tags: [Users]
+      summary: Reset employee password and revoke all refresh tokens
+      description: Requires ADMIN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/PositiveInteger' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [newPassword]
+              properties:
+                newPassword: { type: string, format: password, minLength: 8, maxLength: 72 }
+      responses:
+        '204':
+          description: Password reset and refresh tokens revoked
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/products:
     get:
       tags: [Products]
@@ -162,9 +301,10 @@ paths:
               type: object
               required: [sku, name, base_unit, units]
               properties:
-                sku: { type: string, minLength: 1, maxLength: 50 }
-                name: { type: string, minLength: 1, maxLength: 200 }
-                base_unit: { type: string, minLength: 1, maxLength: 20 }
+                sku: { type: string, minLength: 1, maxLength: 50, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+                name: { type: string, minLength: 1, maxLength: 200, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+                base_unit: { type: string, minLength: 1, maxLength: 20, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+                min_stock_threshold: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
                 units:
                   type: array
                   minItems: 1
@@ -172,9 +312,9 @@ paths:
                     type: object
                     required: [unit_name, conversion_rate, price]
                     properties:
-                      unit_name: { type: string, minLength: 1, maxLength: 30 }
+                      unit_name: { type: string, minLength: 1, maxLength: 30, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
                       conversion_rate: { $ref: '#/components/schemas/PositiveInteger' }
-                      barcode: { type: string, minLength: 1, maxLength: 50, nullable: true }
+                      barcode: { type: string, minLength: 1, maxLength: 50, pattern: '^[^\x00]*[^\s\x00][^\x00]*$', nullable: true }
                       price: { $ref: '#/components/schemas/Amount' }
             example:
               sku: NUOC500
@@ -232,8 +372,9 @@ paths:
               minProperties: 1
               additionalProperties: false
               properties:
-                sku: { type: string, minLength: 1, maxLength: 50 }
-                name: { type: string, minLength: 1, maxLength: 200 }
+                sku: { type: string, minLength: 1, maxLength: 50, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+                name: { type: string, minLength: 1, maxLength: 200, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+                min_stock_threshold: { type: integer, minimum: 0, maximum: 2147483647 }
                 is_active: { type: boolean }
       responses:
         '200':
@@ -247,6 +388,36 @@ paths:
                     required: [is_active]
                     properties:
                       is_active: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/products/{productId}/units:
+    post:
+      tags: [Products]
+      summary: Add a new selling unit to an existing product
+      description: Requires ADMIN or MANAGER.
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [unit_name, conversion_rate, price]
+              properties:
+                unit_name: { type: string, minLength: 1, maxLength: 30, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+                conversion_rate: { $ref: '#/components/schemas/PositiveInteger' }
+                barcode: { type: string, minLength: 1, maxLength: 50, pattern: '^[^\x00]*[^\s\x00][^\x00]*$', nullable: true }
+                price: { $ref: '#/components/schemas/Amount' }
+      responses:
+        '201':
+          description: Selling unit created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductUnit' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -272,8 +443,8 @@ paths:
               minProperties: 1
               additionalProperties: false
               properties:
-                unit_name: { type: string, minLength: 1, maxLength: 30 }
-                barcode: { type: string, minLength: 1, maxLength: 50, nullable: true }
+                unit_name: { type: string, minLength: 1, maxLength: 30, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+                barcode: { type: string, minLength: 1, maxLength: 50, pattern: '^[^\x00]*[^\s\x00][^\x00]*$', nullable: true }
                 price: { $ref: '#/components/schemas/Amount' }
       responses:
         '200':
@@ -300,7 +471,7 @@ paths:
               required: [productId, batchCode, importPrice, qty]
               properties:
                 productId: { $ref: '#/components/schemas/PositiveInteger' }
-                batchCode: { type: string, minLength: 1, maxLength: 50, example: LO-001 }
+                batchCode: { type: string, minLength: 1, maxLength: 50, pattern: '^[^\x00]*[^\s\x00][^\x00]*$', example: LO-001 }
                 importPrice: { $ref: '#/components/schemas/Amount' }
                 qty: { $ref: '#/components/schemas/PositiveInteger' }
                 mfgDate: { type: string, format: date, nullable: true }
@@ -324,11 +495,115 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/inventory/batches:
+    get:
+      tags: [Inventory]
+      summary: List inventory batches with optional expiry filter
+      description: Requires ADMIN or MANAGER.
+      parameters:
+        - name: productId
+          in: query
+          schema: { $ref: '#/components/schemas/PositiveInteger' }
+        - name: status
+          in: query
+          schema: { type: string, enum: [ACTIVE, EXPIRED] }
+        - name: expiringInDays
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 3650 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 2147483647, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Paginated batches list
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/inventory/low-stock:
+    get:
+      tags: [Inventory]
+      summary: List active products at or below min_stock_threshold
+      description: Requires ADMIN or MANAGER.
+      responses:
+        '200':
+          description: Low-stock products array
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/inventory/adjust:
+    post:
+      tags: [Inventory]
+      summary: Adjust batch quantity (stocktake, damaged, or expired write-off)
+      description: Requires ADMIN or MANAGER. DAMAGED and EXPIRED_WRITEOFF require negative qtyChange.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [batchId, type, qtyChange]
+                  properties:
+                    batchId: { $ref: '#/components/schemas/PositiveInteger' }
+                    type: { type: string, enum: [DAMAGED, EXPIRED_WRITEOFF] }
+                    qtyChange: { type: integer, minimum: -2147483647, maximum: -1 }
+                    note: { type: string, maxLength: 500, pattern: '^[^\x00]*$' }
+                - type: object
+                  additionalProperties: false
+                  required: [batchId, type, qtyChange]
+                  properties:
+                    batchId: { $ref: '#/components/schemas/PositiveInteger' }
+                    type: { type: string, enum: [STOCKTAKE_ADJUST] }
+                    qtyChange: { type: integer, minimum: -2147483647, maximum: 2147483647, not: { enum: [0] } }
+                    note: { type: string, maxLength: 500, pattern: '^[^\x00]*$' }
+      responses:
+        '200':
+          description: Adjustment applied
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/inventory/movements:
+    get:
+      tags: [Inventory]
+      summary: List stock movement audit log
+      description: Requires ADMIN or MANAGER. Dates are inclusive in Asia/Ho_Chi_Minh.
+      parameters:
+        - name: productId
+          in: query
+          schema: { $ref: '#/components/schemas/PositiveInteger' }
+        - name: batchId
+          in: query
+          schema: { $ref: '#/components/schemas/PositiveInteger' }
+        - name: type
+          in: query
+          schema: { type: string, enum: [IMPORT, SALE, RETURN, EXPIRED_WRITEOFF, DAMAGED, STOCKTAKE_ADJUST] }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 2147483647, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Paginated stock movements
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/shifts/current:
     get:
       tags: [Shifts]
       summary: Get the current account's open shift
-      description: Requires CASHIER or MANAGER.
+      description: Requires CASHIER, MANAGER, or ADMIN.
       responses:
         '200':
           description: Open shift or JSON null if the account has no open shift
@@ -352,7 +627,7 @@ paths:
     post:
       tags: [Shifts]
       summary: Open a cashier shift
-      description: Requires CASHIER or MANAGER. Each account may have one open shift.
+      description: Requires CASHIER, MANAGER, or ADMIN. Each account may have one open shift.
       requestBody:
         required: true
         content:
@@ -460,6 +735,33 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: Order does not exist or belongs to another cashier
+  /api/orders/{id}/return:
+    post:
+      tags: [Orders]
+      summary: Refund a completed order and restore stock to original batches
+      description: Requires MANAGER or ADMIN. Full return only. Expired batches stay EXPIRED after stock restoration.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$', example: '42' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Order refunded and stock restored
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/pos/checkout:
     post:
       tags: [POS]
@@ -497,6 +799,7 @@ paths:
                     properties:
                       method: { type: string, enum: [CASH, BANK, MIXED] }
                       amount: { $ref: '#/components/schemas/Amount' }
+                discountAmount: { $ref: '#/components/schemas/Amount', default: 0 }
             example:
               shiftId: 1
               items: [{ unit_id: 3, qty: 2 }]
@@ -516,12 +819,13 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /api/shifts/close:
     post:
       tags: [Shifts]
       summary: Close a cashier shift
-      description: Requires CASHIER or MANAGER. Expected cash includes opening cash and payments with method CASH. Include a note when actual cash differs.
+      description: Requires CASHIER, MANAGER, or ADMIN. Expected cash includes opening cash and completed CASH payments. Include a note when actual cash differs.
       requestBody:
         required: true
         content:
@@ -532,8 +836,8 @@ paths:
               properties:
                 shiftId: { $ref: '#/components/schemas/PositiveInteger' }
                 actualCash: { $ref: '#/components/schemas/Amount' }
-                note: { type: string }
-            example: { shiftId: 1, actualCash: 120000 }
+                note: { type: string, pattern: '^[^\x00]*$' }
+            example: { shiftId: 1, actualCash: 100000, note: 'Kiểm kê cuối ca' }
       responses:
         '200':
           description: Shift closed or pending approval when the variance is nonzero
@@ -554,7 +858,7 @@ paths:
     get:
       tags: [Shifts]
       summary: Xem lịch sử ca làm
-      description: CASHIER xem ca của tài khoản đang đăng nhập. MANAGER xem ca của tất cả tài khoản hoặc lọc theo mã thu ngân. Kết quả sắp xếp theo thời điểm mở ca mới nhất. Các khoản tiền là chuỗi thập phân.
+      description: CASHIER xem ca của tài khoản đang đăng nhập. MANAGER và ADMIN xem ca của tất cả tài khoản hoặc lọc theo mã thu ngân. Kết quả sắp xếp theo thời điểm mở ca mới nhất. Các khoản tiền là chuỗi thập phân.
       parameters:
         - name: status
           in: query
@@ -606,7 +910,7 @@ paths:
     get:
       tags: [Shifts]
       summary: List shifts awaiting approval
-      description: Requires MANAGER. Cash amounts are decimal strings.
+      description: Requires MANAGER or ADMIN. Cash amounts are decimal strings.
       responses:
         '200':
           description: Shifts pending approval, ordered by closing time
@@ -632,7 +936,7 @@ paths:
     post:
       tags: [Shifts]
       summary: Approve a shift after reviewing the cash variance
-      description: Requires MANAGER. Changes PENDING_APPROVAL to CLOSED.
+      description: Requires MANAGER or ADMIN. Changes PENDING_APPROVAL to CLOSED.
       requestBody:
         required: true
         content:
@@ -663,17 +967,20 @@ paths:
     get:
       tags: [Reports]
       summary: Report revenue, cost of goods sold, and gross profit
-      description: Requires ADMIN. Supply both dates, a shift ID, or both. Dates are inclusive in Asia/Ho_Chi_Minh. Amounts are decimal strings. A group with unknown costs has null cogs and grossProfit.
+      description: Requires ADMIN or MANAGER. Supply both dates (from and to) or a shift ID. Dates are inclusive in Asia/Ho_Chi_Minh. Amounts are decimal strings. A group with unknown costs has null cogs and grossProfit.
       parameters:
         - name: from
           in: query
           schema: { type: string, format: date }
+          example: '2026-12-01'
         - name: to
           in: query
           schema: { type: string, format: date }
+          example: '2026-12-31'
         - name: shiftId
           in: query
           schema: { $ref: '#/components/schemas/PositiveInteger' }
+          example: 1
         - name: groupBy
           in: query
           schema: { type: string, enum: [day, month, shift], default: day }
@@ -700,6 +1007,70 @@ paths:
                         grossProfit: { type: string, nullable: true, example: '10000.00' }
                         ordersWithoutCost: { type: integer, minimum: 0 }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/reports/sales/export:
+    get:
+      tags: [Reports]
+      summary: Export sales report as Excel (.xlsx)
+      description: Requires ADMIN or MANAGER. Supply both dates (from and to) or a shift ID.
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+          example: '2026-12-01'
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+          example: '2026-12-31'
+        - name: shiftId
+          in: query
+          schema: { $ref: '#/components/schemas/PositiveInteger' }
+          example: 1
+        - name: groupBy
+          in: query
+          schema: { type: string, enum: [day, month, shift], default: day }
+      responses:
+        '200':
+          description: Excel workbook file
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/reports/top-products:
+    get:
+      tags: [Reports]
+      summary: Top selling products by revenue or quantity
+      description: Requires ADMIN or MANAGER.
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+        - name: sortBy
+          in: query
+          schema: { type: string, enum: [revenue, qty], default: revenue }
+      responses:
+        '200':
+          description: Top products list
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/reports/inventory-valuation:
+    get:
+      tags: [Reports]
+      summary: Current sellable inventory valuation by import price
+      description: Requires ADMIN or MANAGER.
+      responses:
+        '200':
+          description: Inventory valuation summary and breakdown by product
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 components:
@@ -797,6 +1168,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
       description: Yêu cầu xung đột với dữ liệu hoặc trạng thái hiện tại
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Quá nhiều yêu cầu trong khoảng thời gian ngắn
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

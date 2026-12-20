@@ -1,0 +1,229 @@
+{
+  "operation": "POST /api/products",
+  "method": "POST",
+  "path_template": "/api/products",
+  "fingerprint": "a924f846",
+  "case_id": "GMEYPV",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"\\u00a0\\u000f\": [], \"NIL\": [[{\"\\udb2b\\ude80\\u00fd\\u00a8\\u00d8\\u0097m\\u00f9\\u0000\\u00f0b\\udafa\\udcc2p\": true, \"Yv\": -1.7976931348623157e+308, \"0..0\": -1.7776257228600654e+307}, [-7.868797284392188e-143, null]]], \"bM\\uda33\\udc05\\u0098\\uda8a\\udff8\\u00d1\\ud92c\\udc30\\ud938\\ude74\\ud953\\udcba\\u0004\\u00ee\\u0083\\u00b0\\u0088G|\\u00b4\\u00e0}\\u00fbx\\ud843\\ude30\\u00c6\\ud91d\\udef2\\ud8b8\\udc5a\\u001b\": [], \"\\u0081v(\\ud886\\udece\": -8483826, \"5B\\u00fa\\u001c\\uda68\\udea1\\u00d7|\\u00f9\": [], \"base_unit\": \"h\", \"units\": [{\"/\\ud8e9\\udc01\\u0005\": [true], \"conversion_rate\": 1511, \"unit_name\": \"\\u008a\\u00adc\\u00ad}\", \"price\": 389804193376.9832}, {\".\\u009de\\u0083\\u001a\\u00d7\\u00b0\": {}, \"price\": 5836044462613.0625, \"unit_name\": \"\\u009c\", \"barcode\": \"\\u00b3\\u0002(\\ud8d4\\udcfa\", \"conversion_rate\": 22627}, {\"\\u00af\\u00c1\\uda81\\ude1c\": {\"\\udb50\\udde4\\u00ff+\": {\"\\u00d8\\u0006\": 514218, \"\\n\\udb5c\\udf1c\\u00b7\\u00e6\\u00e2\\u0004\": \"\\u00ad\\u00d5\\u009cM\\u00c9r\\u00d4\\u00ac\\udb21\\udfb7\\u00c9\\u2d96\\u00e7J\\u0091z8\\u001b\", \"N\\u00f4\\u00a0\\u008f\": \"\\u00a8\\ud806\\udfc2\\ud8c8\\udca8\"}, \"\\u001dX_\\u009c=\\u007fN\\u00cf\\u00d0\\u00fdwf\\u00b4\\u009f\\ud8e8\\udfe1\": {}, \"\": [{\"\\u00f5\\ud85d\\uddbb\": false, \"\\udb2c\\udf16\\u00f1\": \"AQ\"}]}, \"\\u009a\\u0011[Q\\u0085\\u00cd\\u00d4\": [false, \"\\u00d11\\udb1f\\uddde\"], \"3\\\"\\u009b\\u00d6\": {\"\\ud822\\udf0e\": null, \"7\\u009a\\u001d\": null, \"t\\u00c8\\u0006\\u00d2Hj\\ud8e3\\udd95\": null}, \"conversion_rate\": 181183, \"unit_name\": \"\\udbac\\ude02\\u00b9\", \"barcode\": null, \"price\": 8150335568747.018}, {\"\\u00dd\\ud910\\udf77\": [[-124447, -680], -221007.34066533745, {\"\": 1.1374661643180624e+27}], \"0/0\": [{\"Dm\": {\"\\ud835\\udc13\\ud835\\udc21\\ud835\\udc1e \\ud835\\udc2a\\ud835\\udc2e\\ud835\\udc22\\ud835\\udc1c\\ud835\\udc24 \\ud835\\udc1b\\ud835\\udc2b\\ud835\\udc28\\ud835\\udc30\\ud835\\udc27 \\ud835\\udc1f\\ud835\\udc28\\ud835\\udc31 \\ud835\\udc23\\ud835\\udc2e\\ud835\\udc26\\ud835\\udc29\\ud835\\udc2c \\ud835\\udc28\\ud835\\udc2f\\ud835\\udc1e\\ud835\\udc2b \\ud835\\udc2d\\ud835\\udc21\\ud835\\udc1e \\ud835\\udc25\\ud835\\udc1a\\ud835\\udc33\\ud835\\udc32 \\ud835\\udc1d\\ud835\\udc28\\ud835\\udc20\": false}}, {\"Zx\\u00f0\\u0082\\ud8f6\\udf3c#Wh\\u00be\\u00e5\\u00e4\\u00cf\\u00c4\": \"\\u00de\\u00ac\"}, []], \"price\": 8228825822718.348, \"conversion_rate\": 4378475, \"unit_name\": \"h\\uda0d\\udd6dU\\u00a3\", \"barcode\": \"\\\"5\"}, {\"\\udaeb\\udeb6\\u0085'\"'\"'\\u0099P\\u0094~W\": {}, \"\\ud835\\udd4b\\ud835\\udd59\\ud835\\udd56 \\ud835\\udd62\\ud835\\udd66\\ud835\\udd5a\\ud835\\udd54\\ud835\\udd5c \\ud835\\udd53\\ud835\\udd63\\ud835\\udd60\\ud835\\udd68\\ud835\\udd5f \\ud835\\udd57\\ud835\\udd60\\ud835\\udd69 \\ud835\\udd5b\\ud835\\udd66\\ud835\\udd5e\\ud835\\udd61\\ud835\\udd64 \\ud835\\udd60\\ud835\\udd67\\ud835\\udd56\\ud835\\udd63 \\ud835\\udd65\\ud835\\udd59\\ud835\\udd56 \\ud835\\udd5d\\ud835\\udd52\\ud835\\udd6b\\ud835\\udd6a \\ud835\\udd55\\ud835\\udd60\\ud835\\udd58\": [], \"\\ud9e2\\udc31\\u00aa\\u009f\": {\"\\ud9f8\\udc2a)#\\u00ed\\u00fb\\u00aa\\u00f3\": 4.663454147957681e-175, \"\\u00fd\\u00861\\u00a1T\\ud9ae\\udfc3\\u00fe\\u00b0\\u00d4\\u00d8\\u00c2\": [], \"\\u00be\\udbeb\\udfbcL\\ud914\\udc98\\u00b1\": [{}]}, \"\\u1e70\\u033a\\u033a\\u0315o\\u035e \\u0337i\\u0332\\u032c\\u0347\\u032a\\u0359n\\u031d\\u0317\\u0355v\\u031f\\u031c\\u0318\\u0326\\u035fo\\u0336\\u0319\\u0330\\u0320k\\u00e8\\u035a\\u032e\\u033a\\u032a\\u0339\\u0331\\u0324 \\u0316t\\u031d\\u0355\\u0333\\u0323\\u033b\\u032a\\u035eh\\u033c\\u0353\\u0332\\u0326\\u0333\\u0318\\u0332e\\u0347\\u0323\\u0330\\u0326\\u032c\\u034e \\u0322\\u033c\\u033b\\u0331\\u0318h\\u035a\\u034e\\u0359\\u031c\\u0323\\u0332\\u0345i\\u0326\\u0332\\u0323\\u0330\\u0324v\\u033b\\u034de\\u033a\\u032d\\u0333\\u032a\\u0330-m\\u0322i\\u0345n\\u0316\\u033a\\u031e\\u0332\\u032f\\u0330d\\u0335\\u033c\\u031f\\u0359\\u0329\\u033c\\u0318\\u0333 \\u031e\\u0325\\u0331\\u0333\\u032dr\\u031b\\u0317\\u0318e\\u0359p\\u0360r\\u033c\\u031e\\u033b\\u032d\\u0317e\\u033a\\u0320\\u0323\\u035fs\\u0318\\u0347\\u0333\\u034d\\u031d\\u0349e\\u0349\\u0325\\u032f\\u031e\\u0332\\u035a\\u032c\\u035c\\u01f9\\u032c\\u034e\\u034e\\u031f\\u0316\\u0347\\u0324t\\u034d\\u032c\\u0324\\u0353\\u033c\\u032d\\u0358\\u0345i\\u032a\\u0331n\\u0360g\\u0334\\u0349 \\u034f\\u0349\\u0345c\\u032c\\u031fh\\u0361a\\u032b\\u033b\\u032f\\u0358o\\u032b\\u031f\\u0316\\u034d\\u0319\\u031d\\u0349s\\u0317\\u0326\\u0332.\\u0328\\u0339\\u0348\\u0323\": {}, \"t\\u00b7H/\\u00c9\\t{\\uda18\\udf67\\u0001\\uda90\\ude72\\u001f\\u00c4\\udac4\\udce0\\u00d7\\u9345ua\": {\"\\u00a3\\u00afQ@\\u00a3\\u0093\\u00e0\\ud8ba\\udd31vT\\u00b7\": {\"\\u0010\\u00f0\\u00cda7a\\udb98\\ude08\": \"b\\udb49\\udf54E\"}, \"\\u0090\\u00c4\\u00102\\u00b5\\u00af\\u0013\\u0001`\": [\"\\ud81a\\udd17\\u00c0\\u0019\\u00efm=\\u00bb\"], \"\\ud953\\udcbcb\\u00de&\\b\\u00d1\": {\"\\u0098\": true}}, \"price\": 3405717873307.9727, \"unit_name\": \"w\", \"conversion_rate\": 2574, \"barcode\": null}, {\"conversion_rate\": 7461137, \"unit_name\": \"W\\u0088\\u0004\\ud825\\udc2dI@5|A\\b\\u00f5\\udabd\\udc47\\u007f\\ud8a3\\udcdc\\ud9cc\\udc2d\\u0000\\u0092\\u00f1\\u0085\\udb86\\udfba\\u0080\\u00c4\", \"price\": 5e-324, \"barcode\": \"\\ud92c\\udd95\\uda9a\\udecc\\u0017\\ud830\\udc10\\uda18\\udf92\\u00c1\\u00a3z\\u00fcWxS\\udb9e\\udda2<\\ud8c3\\udc31\\n\\u009b\\u0092M\\u00fd\\\\S\"}], \"min_stock_threshold\": 1828, \"sku\": \"\\u007f\\u00c9\\u00abR\", \"name\": \"\\u00a6\\udb2e\\udd98\\ud80d\\udd46\\u00c9\\ud8b1\\ude65\\ud832\\udefda\\u0086G\"}' http://localhost:3000/api/products",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "http://localhost:3000/api/products",
+      "url_template": "http://localhost:3000/api/products",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "GMEYPV",
+        "Content-Type": "application/json",
+        "Content-Length": "4892"
+      },
+      "response": {
+        "status_code": 500,
+        "headers": {
+          "content-security-policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests",
+          "cross-origin-opener-policy": "same-origin",
+          "cross-origin-resource-policy": "same-origin",
+          "origin-agent-cluster": "?1",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "x-content-type-options": "nosniff",
+          "x-dns-prefetch-control": "off",
+          "x-download-options": "noopen",
+          "x-frame-options": "SAMEORIGIN",
+          "x-permitted-cross-domain-policies": "none",
+          "x-xss-protection": "0",
+          "access-control-allow-origin": "*",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "72",
+          "etag": "W/\"48-znDOqc9GzD9d4b6p6V5KBogpsnM\"",
+          "date": "Sun, 20 Dec 2026 15:54:32 GMT",
+          "connection": "keep-alive",
+          "keep-alive": "timeout=5"
+        },
+        "body": "{\"message\":\"\u0110\u00e3 x\u1ea3y ra l\u1ed7i m\u00e1y ch\u1ee7. Vui l\u00f2ng th\u1eed l\u1ea1i sau.\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "not_a_server_error",
+          "status": "failure",
+          "message": "Server error"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.00938309999764897,
+          "mode": "positive"
+        },
+        "components": {
+          "BODY": "positive"
+        },
+        "phase": {
+          "name": "fuzzing",
+          "data": {
+            "type": "FuzzingPhaseData",
+            "description": "Positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": []
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/products",
+      "path_parameters": {},
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "json",
+        "value": {
+          "\u00a0\u000f": [],
+          "NIL": [
+            [
+              {
+                "\udb2b\ude80\u00fd\u00a8\u00d8\u0097m\u00f9\u0000\u00f0b\udafa\udcc2p": true,
+                "Yv": -1.7976931348623157e+308,
+                "0..0": -1.7776257228600654e+307
+              },
+              [
+                -7.868797284392188e-143,
+                null
+              ]
+            ]
+          ],
+          "bM\uda33\udc05\u0098\uda8a\udff8\u00d1\ud92c\udc30\ud938\ude74\ud953\udcba\u0004\u00ee\u0083\u00b0\u0088G|\u00b4\u00e0}\u00fbx\ud843\ude30\u00c6\ud91d\udef2\ud8b8\udc5a\u001b": [],
+          "\u0081v(\ud886\udece": -8483826,
+          "5B\u00fa\u001c\uda68\udea1\u00d7|\u00f9": [],
+          "base_unit": "h",
+          "units": [
+            {
+              "/\ud8e9\udc01\u0005": [
+                true
+              ],
+              "conversion_rate": 1511,
+              "unit_name": "\u008a\u00adc\u00ad}",
+              "price": 389804193376.9832
+            },
+            {
+              ".\u009de\u0083\u001a\u00d7\u00b0": {},
+              "price": 5836044462613.0625,
+              "unit_name": "\u009c",
+              "barcode": "\u00b3\u0002(\ud8d4\udcfa",
+              "conversion_rate": 22627
+            },
+            {
+              "\u00af\u00c1\uda81\ude1c": {
+                "\udb50\udde4\u00ff+": {
+                  "\u00d8\u0006": 514218,
+                  "\n\udb5c\udf1c\u00b7\u00e6\u00e2\u0004": "\u00ad\u00d5\u009cM\u00c9r\u00d4\u00ac\udb21\udfb7\u00c9\u2d96\u00e7J\u0091z8\u001b",
+                  "N\u00f4\u00a0\u008f": "\u00a8\ud806\udfc2\ud8c8\udca8"
+                },
+                "\u001dX_\u009c=\u007fN\u00cf\u00d0\u00fdwf\u00b4\u009f\ud8e8\udfe1": {},
+                "": [
+                  {
+                    "\u00f5\ud85d\uddbb": false,
+                    "\udb2c\udf16\u00f1": "AQ"
+                  }
+                ]
+              },
+              "\u009a\u0011[Q\u0085\u00cd\u00d4": [
+                false,
+                "\u00d11\udb1f\uddde"
+              ],
+              "3\"\u009b\u00d6": {
+                "\ud822\udf0e": null,
+                "7\u009a\u001d": null,
+                "t\u00c8\u0006\u00d2Hj\ud8e3\udd95": null
+              },
+              "conversion_rate": 181183,
+              "unit_name": "\udbac\ude02\u00b9",
+              "barcode": null,
+              "price": 8150335568747.018
+            },
+            {
+              "\u00dd\ud910\udf77": [
+                [
+                  -124447,
+                  -680
+                ],
+                -221007.34066533745,
+                {
+                  "": 1.1374661643180624e+27
+                }
+              ],
+              "0/0": [
+                {
+                  "Dm": {
+                    "\ud835\udc13\ud835\udc21\ud835\udc1e \ud835\udc2a\ud835\udc2e\ud835\udc22\ud835\udc1c\ud835\udc24 \ud835\udc1b\ud835\udc2b\ud835\udc28\ud835\udc30\ud835\udc27 \ud835\udc1f\ud835\udc28\ud835\udc31 \ud835\udc23\ud835\udc2e\ud835\udc26\ud835\udc29\ud835\udc2c \ud835\udc28\ud835\udc2f\ud835\udc1e\ud835\udc2b \ud835\udc2d\ud835\udc21\ud835\udc1e \ud835\udc25\ud835\udc1a\ud835\udc33\ud835\udc32 \ud835\udc1d\ud835\udc28\ud835\udc20": false
+                  }
+                },
+                {
+                  "Zx\u00f0\u0082\ud8f6\udf3c#Wh\u00be\u00e5\u00e4\u00cf\u00c4": "\u00de\u00ac"
+                },
+                []
+              ],
+              "price": 8228825822718.348,
+              "conversion_rate": 4378475,
+              "unit_name": "h\uda0d\udd6dU\u00a3",
+              "barcode": "\"5"
+            },
+            {
+              "\udaeb\udeb6\u0085'\u0099P\u0094~W": {},
+              "\ud835\udd4b\ud835\udd59\ud835\udd56 \ud835\udd62\ud835\udd66\ud835\udd5a\ud835\udd54\ud835\udd5c \ud835\udd53\ud835\udd63\ud835\udd60\ud835\udd68\ud835\udd5f \ud835\udd57\ud835\udd60\ud835\udd69 \ud835\udd5b\ud835\udd66\ud835\udd5e\ud835\udd61\ud835\udd64 \ud835\udd60\ud835\udd67\ud835\udd56\ud835\udd63 \ud835\udd65\ud835\udd59\ud835\udd56 \ud835\udd5d\ud835\udd52\ud835\udd6b\ud835\udd6a \ud835\udd55\ud835\udd60\ud835\udd58": [],
+              "\ud9e2\udc31\u00aa\u009f": {
+                "\ud9f8\udc2a)#\u00ed\u00fb\u00aa\u00f3": 4.663454147957681e-175,
+                "\u00fd\u00861\u00a1T\ud9ae\udfc3\u00fe\u00b0\u00d4\u00d8\u00c2": [],
+                "\u00be\udbeb\udfbcL\ud914\udc98\u00b1": [
+                  {}
+                ]
+              },
+              "\u1e70\u033a\u033a\u0315o\u035e \u0337i\u0332\u032c\u0347\u032a\u0359n\u031d\u0317\u0355v\u031f\u031c\u0318\u0326\u035fo\u0336\u0319\u0330\u0320k\u00e8\u035a\u032e\u033a\u032a\u0339\u0331\u0324 \u0316t\u031d\u0355\u0333\u0323\u033b\u032a\u035eh\u033c\u0353\u0332\u0326\u0333\u0318\u0332e\u0347\u0323\u0330\u0326\u032c\u034e \u0322\u033c\u033b\u0331\u0318h\u035a\u034e\u0359\u031c\u0323\u0332\u0345i\u0326\u0332\u0323\u0330\u0324v\u033b\u034de\u033a\u032d\u0333\u032a\u0330-m\u0322i\u0345n\u0316\u033a\u031e\u0332\u032f\u0330d\u0335\u033c\u031f\u0359\u0329\u033c\u0318\u0333 \u031e\u0325\u0331\u0333\u032dr\u031b\u0317\u0318e\u0359p\u0360r\u033c\u031e\u033b\u032d\u0317e\u033a\u0320\u0323\u035fs\u0318\u0347\u0333\u034d\u031d\u0349e\u0349\u0325\u032f\u031e\u0332\u035a\u032c\u035c\u01f9\u032c\u034e\u034e\u031f\u0316\u0347\u0324t\u034d\u032c\u0324\u0353\u033c\u032d\u0358\u0345i\u032a\u0331n\u0360g\u0334\u0349 \u034f\u0349\u0345c\u032c\u031fh\u0361a\u032b\u033b\u032f\u0358o\u032b\u031f\u0316\u034d\u0319\u031d\u0349s\u0317\u0326\u0332.\u0328\u0339\u0348\u0323": {},
+              "t\u00b7H/\u00c9\t{\uda18\udf67\u0001\uda90\ude72\u001f\u00c4\udac4\udce0\u00d7\u9345ua": {
+                "\u00a3\u00afQ@\u00a3\u0093\u00e0\ud8ba\udd31vT\u00b7": {
+                  "\u0010\u00f0\u00cda7a\udb98\ude08": "b\udb49\udf54E"
+                },
+                "\u0090\u00c4\u00102\u00b5\u00af\u0013\u0001`": [
+                  "\ud81a\udd17\u00c0\u0019\u00efm=\u00bb"
+                ],
+                "\ud953\udcbcb\u00de&\b\u00d1": {
+                  "\u0098": true
+                }
+              },
+              "price": 3405717873307.9727,
+              "unit_name": "w",
+              "conversion_rate": 2574,
+              "barcode": null
+            },
+            {
+              "conversion_rate": 7461137,
+              "unit_name": "W\u0088\u0004\ud825\udc2dI@5|A\b\u00f5\udabd\udc47\u007f\ud8a3\udcdc\ud9cc\udc2d\u0000\u0092\u00f1\u0085\udb86\udfba\u0080\u00c4",
+              "price": 5e-324,
+              "barcode": "\ud92c\udd95\uda9a\udecc\u0017\ud830\udc10\uda18\udf92\u00c1\u00a3z\u00fcWxS\udb9e\udda2<\ud8c3\udc31\n\u009b\u0092M\u00fd\\S"
+            }
+          ],
+          "min_stock_threshold": 1828,
+          "sku": "\u007f\u00c9\u00abR",
+          "name": "\u00a6\udb2e\udd98\ud80d\udd46\u00c9\ud8b1\ude65\ud832\udefda\u0086G"
+        }
+      },
+      "media_type": "application/json",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /api/products",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": []
+}

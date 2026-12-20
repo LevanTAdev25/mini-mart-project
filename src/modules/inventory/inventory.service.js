@@ -5,11 +5,23 @@ const { toMoney } = require('../../utils/money');
 const sellableBatchCondition = `remaining_qty > 0 AND status='ACTIVE'
     AND (expiry_date IS NULL OR expiry_date > CURRENT_DATE)`;
 
+const todayUtcDate = () => new Date(new Date().toISOString().slice(0, 10));
+
 const sellableBatchWhere = () => ({
     remainingQty: { gt: 0 },
     status: 'ACTIVE',
-    OR: [{ expiryDate: null }, { expiryDate: { gt: new Date(new Date().toISOString().slice(0, 10)) } }],
+    OR: [{ expiryDate: null }, { expiryDate: { gt: todayUtcDate() } }],
 });
+
+function startOfDayVn(dateStr) {
+    return new Date(`${dateStr}T00:00:00+07:00`);
+}
+
+function nextDayVn(dateStr) {
+    const d = startOfDayVn(dateStr);
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d;
+}
 
 async function importBatch({ productId, batchCode, importPrice, mfgDate, expDate, qty, userId }) {
     return prisma.$transaction(async (tx) => {
@@ -52,4 +64,165 @@ async function importBatch({ productId, batchCode, importPrice, mfgDate, expDate
     });
 }
 
-module.exports = { importBatch, sellableBatchCondition, sellableBatchWhere };
+async function listBatches({ productId, status, expiringInDays, page, pageSize }) {
+    const where = {};
+    if (productId !== undefined) where.productId = productId;
+    if (status !== undefined) where.status = status;
+    if (expiringInDays !== undefined) {
+        const today = todayUtcDate();
+        const limit = new Date(today);
+        limit.setUTCDate(limit.getUTCDate() + expiringInDays);
+        where.expiryDate = { not: null, gt: today, lte: limit };
+        if (where.status === undefined) where.status = 'ACTIVE';
+    }
+
+    const batches = await prisma.inventoryBatch.findMany({
+        where,
+        include: { product: { select: { sku: true, name: true, baseUnit: true } } },
+        orderBy: [{ expiryDate: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize + 1,
+    });
+
+    const rows = batches.slice(0, pageSize).map((b) => ({
+        id: b.id,
+        batchCode: b.batchCode,
+        productId: b.productId,
+        productSku: b.product?.sku ?? null,
+        productName: b.product?.name ?? null,
+        baseUnit: b.product?.baseUnit ?? null,
+        importPrice: toMoney(b.importPrice),
+        manufacturingDate: b.manufacturingDate,
+        expiryDate: b.expiryDate,
+        initialQty: b.initialQty,
+        remainingQty: b.remainingQty,
+        status: b.status,
+        createdAt: b.createdAt,
+    }));
+    return { rows, page, pageSize, hasMore: batches.length > pageSize };
+}
+
+async function listLowStock() {
+    const products = await prisma.product.findMany({
+        where: { isActive: true },
+        orderBy: { id: 'asc' },
+        select: {
+            id: true,
+            sku: true,
+            name: true,
+            baseUnit: true,
+            minStockThreshold: true,
+            batches: { where: sellableBatchWhere(), select: { remainingQty: true } },
+        },
+    });
+    return products
+        .map((p) => ({
+            id: p.id,
+            sku: p.sku,
+            name: p.name,
+            base_unit: p.baseUnit,
+            min_stock_threshold: p.minStockThreshold,
+            available_base_qty: p.batches.reduce((sum, b) => sum + b.remainingQty, 0),
+        }))
+        .filter((p) => p.available_base_qty <= p.min_stock_threshold);
+}
+
+async function adjustBatch({ batchId, type, qtyChange, note, userId }) {
+    return prisma.$transaction(async (tx) => {
+        const [batch] = await tx.$queryRaw`
+            SELECT id, product_id, remaining_qty, import_price, status
+            FROM inventory_batches
+            WHERE id = ${batchId}
+            FOR UPDATE
+        `;
+        if (!batch) {
+            throw Object.assign(new Error('Không tìm thấy lô hàng.'), { status: 404 });
+        }
+
+        const beforeQty = batch.remaining_qty;
+        const afterQty = beforeQty + qtyChange;
+        if (afterQty < 0) {
+            throw Object.assign(new Error('Số lượng tồn kho sau điều chỉnh không thể âm.'), { status: 400 });
+        }
+        if (afterQty > 2147483647) {
+            throw Object.assign(new Error('Số lượng tồn kho sau điều chỉnh vượt giới hạn cho phép.'), { status: 400 });
+        }
+
+        const nextStatus = type === 'EXPIRED_WRITEOFF' && afterQty === 0 ? 'EXPIRED' : batch.status;
+        await tx.inventoryBatch.update({
+            where: { id: batchId },
+            data: { remainingQty: afterQty, status: nextStatus },
+        });
+        await tx.stockMovement.create({
+            data: {
+                productId: batch.product_id,
+                batchId,
+                type,
+                qtyChange,
+                beforeQty,
+                afterQty,
+                referenceType: 'ADJUSTMENT',
+                note: note || null,
+                createdBy: userId,
+                unitCost: batch.import_price,
+            },
+        });
+
+        return { batchId, beforeQty, afterQty, status: nextStatus };
+    });
+}
+
+async function listMovements({ productId, batchId, type, from, to, page, pageSize }) {
+    const where = {};
+    if (productId !== undefined) where.productId = productId;
+    if (batchId !== undefined) where.batchId = batchId;
+    if (type !== undefined) where.type = type;
+    if (from || to) {
+        where.createdAt = {};
+        if (from) where.createdAt.gte = startOfDayVn(from);
+        if (to) where.createdAt.lt = nextDayVn(to);
+    }
+
+    const movements = await prisma.stockMovement.findMany({
+        where,
+        include: {
+            product: { select: { sku: true, name: true } },
+            batch: { select: { batchCode: true } },
+            creator: { select: { username: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize + 1,
+    });
+
+    const rows = movements.slice(0, pageSize).map((m) => ({
+        id: String(m.id),
+        productId: m.productId,
+        productSku: m.product?.sku ?? null,
+        productName: m.product?.name ?? null,
+        batchId: m.batchId,
+        batchCode: m.batch?.batchCode ?? null,
+        type: m.type,
+        qtyChange: m.qtyChange,
+        beforeQty: m.beforeQty,
+        afterQty: m.afterQty,
+        referenceType: m.referenceType,
+        referenceId: m.referenceId == null ? null : String(m.referenceId),
+        unitCost: m.unitCost == null ? null : toMoney(m.unitCost),
+        note: m.note,
+        createdBy: m.createdBy,
+        createdByUsername: m.creator?.username ?? null,
+        createdAt: m.createdAt,
+    }));
+    return { rows, page, pageSize, hasMore: movements.length > pageSize };
+}
+
+module.exports = {
+    importBatch,
+    listBatches,
+    listLowStock,
+    adjustBatch,
+    listMovements,
+    sellableBatchCondition,
+    sellableBatchWhere,
+};

@@ -1,4 +1,17 @@
+const ExcelJS = require('exceljs');
 const prisma = require('../../config/prisma');
+
+function decimalToBigIntCents(value) {
+    const str = String(value ?? '0.00');
+    const [whole, frac = ''] = str.split('.');
+    return BigInt(whole) * 100n + BigInt(frac.padEnd(2, '0').slice(0, 2));
+}
+
+function bigIntCentsToMoney(cents) {
+    const sign = cents < 0n ? '-' : '';
+    const abs = cents < 0n ? -cents : cents;
+    return `${sign}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
+}
 
 async function getSalesReport({ from, to, shiftId, groupBy }) {
     const rows = await prisma.$queryRaw`
@@ -35,4 +48,77 @@ async function getSalesReport({ from, to, shiftId, groupBy }) {
     return { groupBy, rows };
 }
 
-module.exports = { getSalesReport };
+async function exportSalesReportExcel(params) {
+    const report = await getSalesReport(params);
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Bao cao doanh thu');
+    sheet.columns = [
+        { header: 'Kỳ', key: 'bucket', width: 18 },
+        { header: 'Số đơn', key: 'orderCount', width: 12 },
+        { header: 'Doanh thu', key: 'revenue', width: 18 },
+        { header: 'Giá vốn', key: 'cogs', width: 18 },
+        { header: 'Lợi nhuận gộp', key: 'grossProfit', width: 18 },
+        { header: 'Đơn thiếu giá vốn', key: 'ordersWithoutCost', width: 20 },
+    ];
+    for (const row of report.rows) {
+        sheet.addRow(row);
+    }
+    return workbook.xlsx.writeBuffer();
+}
+
+async function getTopProducts({ from, to, limit, sortBy }) {
+    const rows = sortBy === 'qty'
+        ? await prisma.$queryRaw`
+            SELECT p.id AS "productId", p.sku, p.name,
+                   SUM(i.base_qty)::int AS "totalBaseQty",
+                   SUM(i.line_total)::text AS revenue
+            FROM order_items i
+            JOIN orders o ON o.id = i.order_id
+            JOIN products p ON p.id = i.product_id
+            WHERE o.status = 'COMPLETED'
+              AND (${from ?? null}::date IS NULL OR o.created_at >= (${from ?? null}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
+              AND (${to ?? null}::date IS NULL OR o.created_at < ((${to ?? null}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
+            GROUP BY p.id, p.sku, p.name
+            ORDER BY SUM(i.base_qty) DESC, SUM(i.line_total) DESC
+            LIMIT ${limit}
+        `
+        : await prisma.$queryRaw`
+            SELECT p.id AS "productId", p.sku, p.name,
+                   SUM(i.base_qty)::int AS "totalBaseQty",
+                   SUM(i.line_total)::text AS revenue
+            FROM order_items i
+            JOIN orders o ON o.id = i.order_id
+            JOIN products p ON p.id = i.product_id
+            WHERE o.status = 'COMPLETED'
+              AND (${from ?? null}::date IS NULL OR o.created_at >= (${from ?? null}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
+              AND (${to ?? null}::date IS NULL OR o.created_at < ((${to ?? null}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
+            GROUP BY p.id, p.sku, p.name
+            ORDER BY SUM(i.line_total) DESC, SUM(i.base_qty) DESC
+            LIMIT ${limit}
+        `;
+    return { sortBy, limit, rows };
+}
+
+async function getInventoryValuation() {
+    const rows = await prisma.$queryRaw`
+        SELECT p.id AS "productId", p.sku, p.name, p.base_unit AS "baseUnit",
+               SUM(b.remaining_qty)::int AS "totalBaseQty",
+               SUM(b.remaining_qty::numeric * b.import_price)::numeric(18,2)::text AS "totalValue"
+        FROM inventory_batches b
+        JOIN products p ON p.id = b.product_id
+        WHERE b.remaining_qty > 0
+          AND b.status = 'ACTIVE'
+          AND (b.expiry_date IS NULL OR b.expiry_date > CURRENT_DATE)
+        GROUP BY p.id, p.sku, p.name, p.base_unit
+        ORDER BY SUM(b.remaining_qty::numeric * b.import_price) DESC, p.id ASC
+    `;
+    const totalCents = rows.reduce((sum, r) => sum + decimalToBigIntCents(r.totalValue), 0n);
+    return { grandTotalValue: bigIntCentsToMoney(totalCents), items: rows };
+}
+
+module.exports = {
+    getSalesReport,
+    exportSalesReportExcel,
+    getTopProducts,
+    getInventoryValuation,
+};

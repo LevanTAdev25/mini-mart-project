@@ -33,18 +33,20 @@ async function listProducts(isActive) {
         sku: product.sku,
         name: product.name,
         base_unit: product.baseUnit,
+        min_stock_threshold: product.minStockThreshold ?? 0,
         available_base_qty: sumAvailableQty(product.batches),
         units: product.units.map(formatUnit),
     }));
 }
 
-async function createProduct({ sku, name, base_unit, units }) {
+async function createProduct({ sku, name, base_unit, min_stock_threshold = 0, units }) {
     try {
         const created = await prisma.product.create({
             data: {
                 sku,
                 name,
                 baseUnit: base_unit,
+                minStockThreshold: min_stock_threshold,
                 units: {
                     create: units.map((unit) => ({
                         unitName: unit.unit_name,
@@ -61,6 +63,7 @@ async function createProduct({ sku, name, base_unit, units }) {
             sku: created.sku,
             name: created.name,
             base_unit: created.baseUnit,
+            min_stock_threshold: created.minStockThreshold ?? 0,
             available_base_qty: 0,
             units: created.units.map(formatUnit),
         };
@@ -91,28 +94,31 @@ async function getProductByBarcode(barcode) {
         sku: match.product.sku,
         name: match.product.name,
         base_unit: match.product.baseUnit,
+        min_stock_threshold: match.product.minStockThreshold ?? 0,
         available_base_qty: sumAvailableQty(match.product.batches),
         unit: formatUnit(match),
     };
 }
 
-async function updateProduct(productId, { sku, name, is_active }) {
+async function updateProduct(productId, { sku, name, is_active, min_stock_threshold }) {
     const data = {};
     if (sku !== undefined) data.sku = sku;
     if (name !== undefined) data.name = name;
     if (is_active !== undefined) data.isActive = is_active;
+    if (min_stock_threshold !== undefined) data.minStockThreshold = min_stock_threshold;
 
     try {
         const product = await prisma.product.update({
             where: { id: productId },
             data,
-            select: { id: true, sku: true, name: true, baseUnit: true, isActive: true },
+            select: { id: true, sku: true, name: true, baseUnit: true, minStockThreshold: true, isActive: true },
         });
         return {
             id: product.id,
             sku: product.sku,
             name: product.name,
             base_unit: product.baseUnit,
+            min_stock_threshold: product.minStockThreshold ?? 0,
             is_active: product.isActive,
         };
     } catch (error) {
@@ -121,6 +127,31 @@ async function updateProduct(productId, { sku, name, is_active }) {
         }
         if (isCatalogConflict(error)) {
             throw Object.assign(new Error('Mã SKU đã tồn tại.'), { status: 409 });
+        }
+        throw error;
+    }
+}
+
+async function addProductUnit(productId, unit) {
+    const product = await prisma.product.findUnique({ where: { id: productId }, select: { id: true } });
+    if (!product) {
+        throw Object.assign(new Error('Không tìm thấy sản phẩm.'), { status: 404 });
+    }
+    try {
+        const created = await prisma.productUnit.create({
+            data: {
+                productId,
+                unitName: unit.unit_name,
+                conversionRate: unit.conversion_rate,
+                barcode: unit.barcode ?? null,
+                price: toMoney(unit.price),
+            },
+            select: { id: true, unitName: true, conversionRate: true, barcode: true, price: true },
+        });
+        return formatUnit(created);
+    } catch (error) {
+        if (isCatalogConflict(error)) {
+            throw Object.assign(new Error('Mã vạch đã tồn tại.'), { status: 409 });
         }
         throw error;
     }
@@ -156,5 +187,6 @@ module.exports = {
     createProduct,
     getProductByBarcode,
     updateProduct,
+    addProductUnit,
     updateProductUnit,
 };

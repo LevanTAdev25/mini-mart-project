@@ -1,6 +1,11 @@
-jest.mock('../src/config/prisma', () => ({
-    order: { findMany: jest.fn(), findFirst: jest.fn() },
-}));
+const mockPrisma = {
+    order: { findMany: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
+    stockMovement: { findMany: jest.fn(), createMany: jest.fn() },
+    inventoryBatch: { update: jest.fn() },
+    $queryRaw: jest.fn(),
+    $transaction: jest.fn((fn) => fn(mockPrisma)),
+};
+jest.mock('../src/config/prisma', () => mockPrisma);
 
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
@@ -9,7 +14,10 @@ const app = require('../src/app');
 
 const previousSecret = process.env.JWT_SECRET;
 beforeAll(() => { process.env.JWT_SECRET = 'test-orders'; });
-beforeEach(() => jest.resetAllMocks());
+beforeEach(() => {
+    jest.resetAllMocks();
+    prisma.$transaction.mockImplementation((fn) => fn(prisma));
+});
 afterAll(() => {
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
@@ -140,4 +148,52 @@ test('order details preserve BIGINT IDs and decimal amounts', async () => {
     expect(prisma.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({
         where: { id: bigId },
     }));
+});
+
+test('POST /api/orders/:id/return refunds a completed order and restores original batches', async () => {
+    const post = (path, role = 'MANAGER', body = {}) => {
+        const token = jwt.sign({ id: 14, role, tokenUse: 'access' }, process.env.JWT_SECRET);
+        return request(app).post('/api/orders' + path).set('Authorization', 'Bearer ' + token).send(body);
+    };
+
+    await post('/42/return', 'CASHIER').expect(403);
+
+    prisma.$queryRaw.mockResolvedValueOnce([]);
+    await post('/42/return').expect(404);
+
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: 42n, status: 'REFUNDED' }]);
+    await post('/42/return').expect(409);
+
+    prisma.$queryRaw
+        .mockResolvedValueOnce([{ id: 42n, status: 'COMPLETED' }])
+        .mockResolvedValueOnce([{ id: 10, remaining_qty: 1 }]);
+    prisma.stockMovement.findMany.mockResolvedValueOnce([
+        { productId: 7, batchId: 10, qtyChange: -2, unitCost: '0.05' },
+    ]);
+    prisma.inventoryBatch.update.mockResolvedValueOnce({});
+    prisma.stockMovement.createMany.mockResolvedValueOnce({ count: 1 });
+    prisma.order.update.mockResolvedValueOnce({});
+
+    const res = await post('/42/return', 'MANAGER', { note: 'Khách đổi ý' }).expect(200);
+    expect(res.body).toEqual({ orderId: '42', status: 'REFUNDED', restoredMovements: 1 });
+    expect(prisma.inventoryBatch.update).toHaveBeenCalledWith({
+        where: { id: 10 },
+        data: { remainingQty: 3 },
+    });
+    expect(prisma.stockMovement.createMany).toHaveBeenCalledWith({
+        data: [{
+            productId: 7,
+            batchId: 10,
+            type: 'RETURN',
+            qtyChange: 2,
+            beforeQty: 1,
+            afterQty: 3,
+            referenceType: 'ORDER_RETURN',
+            referenceId: 42n,
+            unitCost: '0.05',
+            note: 'Khách đổi ý',
+            createdBy: 14,
+        }],
+    });
+    expect(prisma.order.update).toHaveBeenCalledWith({ where: { id: 42n }, data: { status: 'REFUNDED' } });
 });
