@@ -1,0 +1,117 @@
+{
+  "operation": "GET /api/inventory/movements",
+  "method": "GET",
+  "path_template": "/api/inventory/movements",
+  "fingerprint": "3ecc77fa",
+  "case_id": "RPdySm",
+  "code_sample": "curl -X GET -H 'Authorization: [Filtered]' 'http://127.0.0.1:3099/api/inventory/movements?from=2000-01-01&batchId=1&page=5&pageSize=28&productId=1&to=0001-01-01'",
+  "sequence": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:3099/api/inventory/movements?from=2000-01-01&batchId=1&page=5&pageSize=28&productId=1&to=0001-01-01",
+      "url_template": "http://127.0.0.1:3099/api/inventory/movements",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "RPdySm"
+      },
+      "response": {
+        "status_code": 400,
+        "headers": {
+          "content-security-policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests",
+          "cross-origin-opener-policy": "same-origin",
+          "cross-origin-resource-policy": "same-origin",
+          "origin-agent-cluster": "?1",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "x-content-type-options": "nosniff",
+          "x-dns-prefetch-control": "off",
+          "x-download-options": "noopen",
+          "x-frame-options": "SAMEORIGIN",
+          "x-permitted-cross-domain-policies": "none",
+          "x-xss-protection": "0",
+          "access-control-allow-origin": "*",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "59",
+          "etag": "W/\"3b-mBDHppHERxF47zxqS4CgMqn1gpA\"",
+          "date": "Tue, 22 Dec 2026 14:18:22 GMT",
+          "connection": "keep-alive",
+          "keep-alive": "timeout=5"
+        },
+        "body": "{\"message\":\"B\u1ed9 l\u1ecdc l\u1ecbch s\u1eed kho kh\u00f4ng h\u1ee3p l\u1ec7.\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "positive_data_acceptance",
+          "status": "failure",
+          "message": "Schema-valid request rejected\n\nValid data should have been accepted\nExpected: 2xx, 3xx, 401, 403, 404, 409, 429, 5xx"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.034150100022088736,
+          "mode": "positive"
+        },
+        "components": {
+          "QUERY": "positive"
+        },
+        "phase": {
+          "name": "fuzzing",
+          "data": {
+            "type": "FuzzingPhaseData",
+            "description": "Positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": []
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [
+          {
+            "path": [
+              "productId"
+            ],
+            "type_token": "integer",
+            "format_token": "int32",
+            "pattern_hash": null,
+            "normalized_name": "productid",
+            "value": 1,
+            "source_operation": "PATCH /api/products/{productId}"
+          }
+        ],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/inventory/movements",
+      "path_parameters": {},
+      "query": {
+        "from": "2000-01-01",
+        "batchId": 1,
+        "page": 5,
+        "pageSize": 28,
+        "productId": 1,
+        "to": "0001-01-01"
+      },
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "none"
+      },
+      "media_type": null,
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "GET /api/inventory/movements",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": []
+}

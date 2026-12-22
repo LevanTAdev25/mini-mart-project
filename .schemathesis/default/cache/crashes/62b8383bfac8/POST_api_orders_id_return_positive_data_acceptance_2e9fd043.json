@@ -1,0 +1,127 @@
+{
+  "operation": "POST /api/orders/{id}/return",
+  "method": "POST",
+  "path_template": "/api/orders/{id}/return",
+  "fingerprint": "2e9fd043",
+  "case_id": "YQYg3R",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"refundShiftId\": 2147483646, \"note\": \"\\u00f9\\u00f5\\u0013\\u0081\\u000e\\u00aai\", \"refundMethod\": \"CASH\"}' http://127.0.0.1:3099/api/orders/42/return",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:3099/api/orders/42/return",
+      "url_template": "http://127.0.0.1:3099/api/orders/{id}/return",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "YQYg3R",
+        "Content-Type": "application/json",
+        "Content-Length": "102"
+      },
+      "response": {
+        "status_code": 400,
+        "headers": {
+          "content-security-policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests",
+          "cross-origin-opener-policy": "same-origin",
+          "cross-origin-resource-policy": "same-origin",
+          "origin-agent-cluster": "?1",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "x-content-type-options": "nosniff",
+          "x-dns-prefetch-control": "off",
+          "x-download-options": "noopen",
+          "x-frame-options": "SAMEORIGIN",
+          "x-permitted-cross-domain-policies": "none",
+          "x-xss-protection": "0",
+          "access-control-allow-origin": "*",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "89",
+          "etag": "W/\"59-RF8ERFtJXyOLcoMqinzpJwwT1Ew\"",
+          "date": "Tue, 22 Dec 2026 14:17:57 GMT",
+          "connection": "keep-alive",
+          "keep-alive": "timeout=5"
+        },
+        "body": "{\"message\":\"Ca ho\u00e0n ti\u1ec1n kh\u00f4ng m\u1edf ho\u1eb7c kh\u00f4ng thu\u1ed9c t\u00e0i kho\u1ea3n c\u1ee7a b\u1ea1n.\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "positive_data_acceptance",
+          "status": "failure",
+          "message": "Schema-valid request rejected\n\nValid data should have been accepted\nExpected: 2xx, 3xx, 401, 403, 404, 409, 429, 5xx"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 9.04000480659306e-05,
+          "mode": "positive"
+        },
+        "components": {
+          "PATH": "positive",
+          "HEADER": "positive",
+          "BODY": "positive"
+        },
+        "phase": {
+          "name": "coverage",
+          "data": {
+            "type": "CoveragePhaseData",
+            "description": "Object with valid 'refundShiftId' value: Near-boundary number",
+            "location": null,
+            "parameter": "application/json",
+            "parameter_location": "BODY",
+            "scenario": "valid_object"
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [
+          [
+            "path",
+            "id"
+          ],
+          [
+            "body",
+            "refundShiftId"
+          ]
+        ],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {
+          "PATH": {
+            "id": "42"
+          },
+          "HEADER": {
+            "Authorization": "[Filtered]"
+          }
+        }
+      },
+      "path": "/api/orders/{id}/return",
+      "path_parameters": {
+        "id": "42"
+      },
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "json",
+        "value": {
+          "refundShiftId": 2147483646,
+          "note": "\u00f9\u00f5\u0013\u0081\u000e\u00aai",
+          "refundMethod": "CASH"
+        }
+      },
+      "media_type": "application/json",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /api/orders/{id}/return",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": [
+    "IpUbiO"
+  ]
+}

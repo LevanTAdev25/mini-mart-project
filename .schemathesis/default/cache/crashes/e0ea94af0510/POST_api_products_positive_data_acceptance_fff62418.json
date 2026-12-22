@@ -1,0 +1,252 @@
+{
+  "operation": "POST /api/products",
+  "method": "POST",
+  "path_template": "/api/products",
+  "fingerprint": "fff62418",
+  "case_id": "AYwk9n",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"\\u0016b\": {\"\\u00f9\\u00ea\": [-1.2769296985766839e-270], \"kW\": 304064715776723881886103312078907375616, \"\\ud9ca\\udc0d\": null}, \"|\\u008e\\u001f:\\u00a7\\u000f\\u00f9\": [{}, [null, [1.425714064747037e-103], null], false], \"units\": [{\"Z\\u009b\\u007f\\u00a4\\u0013\\u00d3\\u00a4\\u009f\\b\\u00bf^\\u00e9\\u00ea\\ud851\\udc75\\u00f9y\\udb37\\ude8a\\u00cb\\u00a3\": [], \"\\u001b\\u00c4'\"'\"'\": {\"\": true, \"\\u00d6\\u00eb\\u00c8\\u00ee\\u0089\\u00e4\\u00a2\\u0015U\\ud94a\\udf17\\u00e6p1\\u00e8\\ud96a\\udf1c\\ud82a\\udefe\\u00a1\": \"\\u00197\\udab2\\ude23\\u00a5\\u001e\\ud8e6\\udfd6\\u00a92/R\\u0001v\\u00cdf\\u00a1\\u00a2@8\\uda52\\udf21\\udbde\\uddf7[q\\udbc3\\udf1b\\u00b7\\u0004\\u00f5H\\udae5\\udd51\\u0094\\u0015\\ud907\\udc0d\\n\\u00eaW\\\\\\u00c2\"}, \"\\ud8da\\udc8d\\\"\\ud8f0\\udff4\\u00e0\\u00a3S\\u00da;\": null, \"unit_name\": \"\\ud814\\ude09~\", \"conversion_rate\": 127, \"price\": 1.401298464324817e-45}, {\"conversion_rate\": 26008, \"price\": 0.0, \"unit_name\": \"a\\u009c\\u00b1\", \"barcode\": \"\\u00ad\\ud9fa\\udc40-\\u0092l\\u00bb\\u00c9\\u00b5Yh\\u00dd\"}, {\"price\": 13281.338712564193, \"unit_name\": \"\\u00c2\", \"conversion_rate\": 110191}, {\"\\ud8e7\\udda1\\ud806\\udedfg\": [{}, {\"\\uda16\\udf86\\u00b6\\ud950\\ude99\\u0010\\u0095\\udb9a\\udd81\\u00b47\\u009d\\ud804\\udcb0\\ud971\\ude1f\\uda6c\\udfbc\\u00c8\\u00bc\\ud84a\\uddd6{\": -3982373282825678, \"w\\u00aa\\udb7a\\udfd5Rm\\uda23\\udf02\\u009c\\u00de\\u00b5\\u0011=|\\u0099W-\\u00f4\": null}], \"barcode\": null, \"unit_name\": \"B\", \"conversion_rate\": 49889, \"price\": 4644782077079.961}, {\"\\u00c7\\u00b7\": [], \"\\ud91e\\udcfb\": {\"\\\"\\u00eb\\udbb3\\uded8\\u000e\\u00ae?w\\ud852\\udc18\": null, \"\": {\"\\u00d5\": null}, \"\\u00e6\\u0153\\u00c6\\u0152\\ufb00\\u02a4\\u02a8\\u00df\": [null, \"\\u00ea\\udb2b\\uddf7]\\u00d8\\ud885\\uded8y\\u00aaZ9\", -8.180880891098554e+61]}, \"~#\\ud9f3\\ude66\": [true, false, \"\\ud8bb\\udc31j\\u0085`\\u00fa\\u000f\"], \"\\u008bd@h\": {}, \"\\udad8\\udcd6\\u00b3s\\u000bN\\u00f4\\u00cd\\u00be\\u00b3\": [{\")\\u00ae\": true, \"\\ud8a7\\ude2ba\": true, \"P\": null}, {\"__proto__\": false, \"\\u0e01 \\u0e33\\u0e01\\u0e33\": -297615734}], \"conversion_rate\": 4225, \"unit_name\": \"\\udaed\\udf1b\\uda4e\\udd52\\u00b0\\uda72\\udc4a;\", \"price\": 6477723511914.351}, {\"\": [], \"\\u00fa{-U\\udba3\\udef0\\udb27\\udd41u\\uda9a\\udf8c\": [4.3872298826448147e-07, {}, [288230376151711744, -2.1181081443131116e+16, true]], \"\\u00ffW\\ud923\\udde6\\u008dj\\u00ca\\ud994\\ude0a\\udbcf\\udd4f\": {\"\\u00bd/\\udb31\\ude17\\u0091\\u000e\\udadc\\udea9O\\u00aco\\u00e0\\u00d9\\udb8d\\ude43\": null, \"Inf\": true, \"\": -510510}, \"zb\\u00ff\\u009c\": {}, \"\\u00ea\\u00c6\\u00aex \\u0010\": [], \"unit_name\": \"\\u00d8\\u00c6\\u00b2{2\\u00a8\\u00c8\\u00bf\\u00ae\\u00f60M\\u00ac\\u00d38\\u001c\\u0097O\", \"conversion_rate\": 3354, \"price\": 6331673171827.602, \"barcode\": null}], \"name\": \"Bottled water\", \"sku\": \"NUOC500\", \"base_unit\": \"bottle\", \"min_stock_threshold\": 13948670126001890525184}' http://localhost:3000/api/products",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "http://localhost:3000/api/products",
+      "url_template": "http://localhost:3000/api/products",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "AYwk9n",
+        "Content-Type": "application/json",
+        "Content-Length": "2673"
+      },
+      "response": {
+        "status_code": 400,
+        "headers": {
+          "content-security-policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests",
+          "cross-origin-opener-policy": "same-origin",
+          "cross-origin-resource-policy": "same-origin",
+          "origin-agent-cluster": "?1",
+          "referrer-policy": "no-referrer",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "x-content-type-options": "nosniff",
+          "x-dns-prefetch-control": "off",
+          "x-download-options": "noopen",
+          "x-frame-options": "SAMEORIGIN",
+          "x-permitted-cross-domain-policies": "none",
+          "x-xss-protection": "0",
+          "access-control-allow-origin": "*",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "56",
+          "etag": "W/\"38-9vqp6nrtN1l2DLApXhkX06WwqFo\"",
+          "date": "Sun, 20 Dec 2026 15:54:32 GMT",
+          "connection": "keep-alive",
+          "keep-alive": "timeout=5"
+        },
+        "body": "{\"message\":\"Th\u00f4ng tin s\u1ea3n ph\u1ea9m kh\u00f4ng h\u1ee3p l\u1ec7.\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "positive_data_acceptance",
+          "status": "failure",
+          "message": "Schema-valid request rejected\n\nValid data should have been accepted\nExpected: 2xx, 3xx, 401, 403, 404, 409, 429, 5xx\nHint: The request body contains 2 additional properties not defined in the schema (`\u0016b`, `|\u008e\u001f:\u00a7\u000f\u00f9`). The server appears to reject properties the schema allows. Declare `additionalProperties: false` if extras are not accepted, or make the server ignore unknown fields."
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.00896359997568652,
+          "mode": "positive"
+        },
+        "components": {
+          "BODY": "positive"
+        },
+        "phase": {
+          "name": "fuzzing",
+          "data": {
+            "type": "FuzzingPhaseData",
+            "description": "Positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": []
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [
+          {
+            "path": [
+              "sku"
+            ],
+            "type_token": "string",
+            "format_token": null,
+            "pattern_hash": null,
+            "normalized_name": "sku",
+            "value": "NUOC500",
+            "source_operation": "POST /api/products"
+          },
+          {
+            "path": [
+              "name"
+            ],
+            "type_token": "string",
+            "format_token": null,
+            "pattern_hash": null,
+            "normalized_name": "name",
+            "value": "Bottled water",
+            "source_operation": "POST /api/products"
+          },
+          {
+            "path": [
+              "base_unit"
+            ],
+            "type_token": "string",
+            "format_token": null,
+            "pattern_hash": null,
+            "normalized_name": "baseunit",
+            "value": "bottle",
+            "source_operation": "POST /api/products"
+          }
+        ],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/products",
+      "path_parameters": {},
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "json",
+        "value": {
+          "\u0016b": {
+            "\u00f9\u00ea": [
+              -1.2769296985766839e-270
+            ],
+            "kW": 304064715776723881886103312078907375616,
+            "\ud9ca\udc0d": null
+          },
+          "|\u008e\u001f:\u00a7\u000f\u00f9": [
+            {},
+            [
+              null,
+              [
+                1.425714064747037e-103
+              ],
+              null
+            ],
+            false
+          ],
+          "units": [
+            {
+              "Z\u009b\u007f\u00a4\u0013\u00d3\u00a4\u009f\b\u00bf^\u00e9\u00ea\ud851\udc75\u00f9y\udb37\ude8a\u00cb\u00a3": [],
+              "\u001b\u00c4'": {
+                "": true,
+                "\u00d6\u00eb\u00c8\u00ee\u0089\u00e4\u00a2\u0015U\ud94a\udf17\u00e6p1\u00e8\ud96a\udf1c\ud82a\udefe\u00a1": "\u00197\udab2\ude23\u00a5\u001e\ud8e6\udfd6\u00a92/R\u0001v\u00cdf\u00a1\u00a2@8\uda52\udf21\udbde\uddf7[q\udbc3\udf1b\u00b7\u0004\u00f5H\udae5\udd51\u0094\u0015\ud907\udc0d\n\u00eaW\\\u00c2"
+              },
+              "\ud8da\udc8d\"\ud8f0\udff4\u00e0\u00a3S\u00da;": null,
+              "unit_name": "\ud814\ude09~",
+              "conversion_rate": 127,
+              "price": 1.401298464324817e-45
+            },
+            {
+              "conversion_rate": 26008,
+              "price": 0.0,
+              "unit_name": "a\u009c\u00b1",
+              "barcode": "\u00ad\ud9fa\udc40-\u0092l\u00bb\u00c9\u00b5Yh\u00dd"
+            },
+            {
+              "price": 13281.338712564193,
+              "unit_name": "\u00c2",
+              "conversion_rate": 110191
+            },
+            {
+              "\ud8e7\udda1\ud806\udedfg": [
+                {},
+                {
+                  "\uda16\udf86\u00b6\ud950\ude99\u0010\u0095\udb9a\udd81\u00b47\u009d\ud804\udcb0\ud971\ude1f\uda6c\udfbc\u00c8\u00bc\ud84a\uddd6{": -3982373282825678,
+                  "w\u00aa\udb7a\udfd5Rm\uda23\udf02\u009c\u00de\u00b5\u0011=|\u0099W-\u00f4": null
+                }
+              ],
+              "barcode": null,
+              "unit_name": "B",
+              "conversion_rate": 49889,
+              "price": 4644782077079.961
+            },
+            {
+              "\u00c7\u00b7": [],
+              "\ud91e\udcfb": {
+                "\"\u00eb\udbb3\uded8\u000e\u00ae?w\ud852\udc18": null,
+                "": {
+                  "\u00d5": null
+                },
+                "\u00e6\u0153\u00c6\u0152\ufb00\u02a4\u02a8\u00df": [
+                  null,
+                  "\u00ea\udb2b\uddf7]\u00d8\ud885\uded8y\u00aaZ9",
+                  -8.180880891098554e+61
+                ]
+              },
+              "~#\ud9f3\ude66": [
+                true,
+                false,
+                "\ud8bb\udc31j\u0085`\u00fa\u000f"
+              ],
+              "\u008bd@h": {},
+              "\udad8\udcd6\u00b3s\u000bN\u00f4\u00cd\u00be\u00b3": [
+                {
+                  ")\u00ae": true,
+                  "\ud8a7\ude2ba": true,
+                  "P": null
+                },
+                {
+                  "__proto__": false,
+                  "\u0e01 \u0e33\u0e01\u0e33": -297615734
+                }
+              ],
+              "conversion_rate": 4225,
+              "unit_name": "\udaed\udf1b\uda4e\udd52\u00b0\uda72\udc4a;",
+              "price": 6477723511914.351
+            },
+            {
+              "": [],
+              "\u00fa{-U\udba3\udef0\udb27\udd41u\uda9a\udf8c": [
+                4.3872298826448147e-07,
+                {},
+                [
+                  288230376151711744,
+                  -2.1181081443131116e+16,
+                  true
+                ]
+              ],
+              "\u00ffW\ud923\udde6\u008dj\u00ca\ud994\ude0a\udbcf\udd4f": {
+                "\u00bd/\udb31\ude17\u0091\u000e\udadc\udea9O\u00aco\u00e0\u00d9\udb8d\ude43": null,
+                "Inf": true,
+                "": -510510
+              },
+              "zb\u00ff\u009c": {},
+              "\u00ea\u00c6\u00aex \u0010": [],
+              "unit_name": "\u00d8\u00c6\u00b2{2\u00a8\u00c8\u00bf\u00ae\u00f60M\u00ac\u00d38\u001c\u0097O",
+              "conversion_rate": 3354,
+              "price": 6331673171827.602,
+              "barcode": null
+            }
+          ],
+          "name": "Bottled water",
+          "sku": "NUOC500",
+          "base_unit": "bottle",
+          "min_stock_threshold": 13948670126001890525184
+        }
+      },
+      "media_type": "application/json",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /api/products",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": []
+}
