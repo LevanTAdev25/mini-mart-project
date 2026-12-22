@@ -5,7 +5,7 @@ jest.mock('../src/config/prisma', () => ({
 }));
 
 const prisma = require('../src/config/prisma');
-const { cached, bumpCache, setCacheClient } = require('../src/config/cache');
+const { cached, bumpCache, setCacheClient, setUserRevokedBefore, getUserRevokedBefore, getAccessTokenTtlSeconds } = require('../src/config/cache');
 const { getProductByBarcode, updateProductUnit } = require('../src/modules/products/product.service');
 const { getSalesReport } = require('../src/modules/reports/report.service');
 
@@ -110,4 +110,20 @@ test('getSalesReport uses 900s TTL for past ranges and 120s TTL for current/futu
         'EX',
         120
     );
+});
+
+test('setUserRevokedBefore and getUserRevokedBefore store millisecond cutoff with JWT TTL', async () => {
+    const prev = process.env.JWT_EXPIRES;
+    process.env.JWT_EXPIRES = '10m';
+    try {
+        expect(getAccessTokenTtlSeconds()).toBe(600);
+        const ts = await setUserRevokedBefore(7, 1700000000000);
+        expect(ts).toBe(1700000000000);
+        expect(fakeRedis.set).toHaveBeenCalledWith('user:7:revoked_before', '1700000000000', 'EX', 600);
+        await expect(getUserRevokedBefore(7)).resolves.toBe(1700000000000);
+        await expect(getUserRevokedBefore(999)).resolves.toBeNull();
+    } finally {
+        if (prev === undefined) delete process.env.JWT_EXPIRES;
+        else process.env.JWT_EXPIRES = prev;
+    }
 });

@@ -2,29 +2,21 @@
 const prisma = require('../../config/prisma');
 const { cached, bumpCache } = require('../../config/cache');
 const { toMoney } = require('../../utils/money');
+const { todayVnString, todayVnDate, startOfDayVn, nextDayVn } = require('../../utils/date');
 
 const sellableBatchCondition = `remaining_qty > 0 AND status='ACTIVE'
-    AND (expiry_date IS NULL OR expiry_date > CURRENT_DATE)`;
-
-const todayUtcDate = () => new Date(new Date().toISOString().slice(0, 10));
+    AND (expiry_date IS NULL OR expiry_date > (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)`;
 
 const sellableBatchWhere = () => ({
     remainingQty: { gt: 0 },
     status: 'ACTIVE',
-    OR: [{ expiryDate: null }, { expiryDate: { gt: todayUtcDate() } }],
+    OR: [{ expiryDate: null }, { expiryDate: { gt: todayVnDate() } }],
 });
 
-function startOfDayVn(dateStr) {
-    return new Date(`${dateStr}T00:00:00+07:00`);
-}
-
-function nextDayVn(dateStr) {
-    const d = startOfDayVn(dateStr);
-    d.setUTCDate(d.getUTCDate() + 1);
-    return d;
-}
-
 async function importBatch({ productId, batchCode, importPrice, mfgDate, expDate, qty, userId }) {
+    if (expDate && expDate <= todayVnString()) {
+        throw Object.assign(new Error('Hạn sử dụng của lô nhập phải lớn hơn ngày hiện tại.'), { status: 400 });
+    }
     const result = await prisma.$transaction(async (tx) => {
         const product = await tx.product.findFirst({
             where: { id: productId, isActive: true },
@@ -34,18 +26,26 @@ async function importBatch({ productId, batchCode, importPrice, mfgDate, expDate
             throw Object.assign(new Error('Không tìm thấy sản phẩm đang kinh doanh.'), { status: 404 });
         }
 
-        const batch = await tx.inventoryBatch.create({
-            data: {
-                batchCode,
-                productId,
-                importPrice: toMoney(importPrice),
-                manufacturingDate: mfgDate ? new Date(mfgDate) : null,
-                expiryDate: expDate ? new Date(expDate) : null,
-                initialQty: qty,
-                remainingQty: qty,
-            },
-            select: { id: true },
-        });
+        let batch;
+        try {
+            batch = await tx.inventoryBatch.create({
+                data: {
+                    batchCode,
+                    productId,
+                    importPrice: toMoney(importPrice),
+                    manufacturingDate: mfgDate ? new Date(mfgDate) : null,
+                    expiryDate: expDate ? new Date(expDate) : null,
+                    initialQty: qty,
+                    remainingQty: qty,
+                },
+                select: { id: true },
+            });
+        } catch (error) {
+            if (error?.code === 'P2002') {
+                throw Object.assign(new Error('Mã lô đã tồn tại cho sản phẩm này.'), { status: 409 });
+            }
+            throw error;
+        }
 
         await tx.stockMovement.create({
             data: {
@@ -58,6 +58,7 @@ async function importBatch({ productId, batchCode, importPrice, mfgDate, expDate
                 referenceType: 'BATCH',
                 referenceId: BigInt(batch.id),
                 createdBy: userId,
+                unitCost: toMoney(importPrice),
             },
         });
 
@@ -72,7 +73,7 @@ async function listBatches({ productId, status, expiringInDays, page, pageSize }
     if (productId !== undefined) where.productId = productId;
     if (status !== undefined) where.status = status;
     if (expiringInDays !== undefined) {
-        const today = todayUtcDate();
+        const today = todayVnDate();
         const limit = new Date(today);
         limit.setUTCDate(limit.getUTCDate() + expiringInDays);
         where.expiryDate = { not: null, gt: today, lte: limit };
@@ -116,7 +117,7 @@ async function listLowStock() {
           ON b.product_id = p.id
          AND b.remaining_qty > 0
          AND b.status = 'ACTIVE'
-         AND (b.expiry_date IS NULL OR b.expiry_date > CURRENT_DATE)
+         AND (b.expiry_date IS NULL OR b.expiry_date > (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)
         WHERE p.is_active = true
         GROUP BY p.id, p.sku, p.name, p.base_unit, p.min_stock_threshold
         HAVING COALESCE(SUM(b.remaining_qty), 0) <= p.min_stock_threshold
@@ -127,13 +128,17 @@ async function listLowStock() {
 async function adjustBatch({ batchId, type, qtyChange, note, userId }) {
     const result = await prisma.$transaction(async (tx) => {
         const [batch] = await tx.$queryRaw`
-            SELECT id, product_id, remaining_qty, import_price, status
+            SELECT id, product_id, remaining_qty, import_price, status, expiry_date
             FROM inventory_batches
             WHERE id = ${batchId}
             FOR UPDATE
         `;
         if (!batch) {
             throw Object.assign(new Error('Không tìm thấy lô hàng.'), { status: 404 });
+        }
+        if (qtyChange > 0 && (batch.status === 'EXPIRED'
+            || (batch.expiry_date != null && new Date(batch.expiry_date) <= todayVnDate()))) {
+            throw Object.assign(new Error('Không thể tăng tồn kho cho lô đã hết hạn.'), { status: 400 });
         }
 
         const beforeQty = batch.remaining_qty;

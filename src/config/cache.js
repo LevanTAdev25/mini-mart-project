@@ -1,5 +1,17 @@
 const Redis = require('ioredis');
 
+const UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86400 };
+
+function getAccessTokenTtlSeconds() {
+    const raw = String(process.env.JWT_EXPIRES || '15m').trim();
+    const match = raw.match(/^(\d+)([smhd])?$/i);
+    if (!match) return 900;
+    const value = Number(match[1]);
+    const unit = (match[2] || 's').toLowerCase();
+    const seconds = value * UNIT_SECONDS[unit];
+    return seconds > 0 ? seconds : 900;
+}
+
 function createClient() {
     const client = new Redis({
         host: process.env.REDIS_HOST || 'localhost',
@@ -47,4 +59,28 @@ async function bumpCache(...namespaces) {
     await Promise.all(namespaces.map((ns) => redis.incr(`cache:v:${ns}`).catch(() => {})));
 }
 
-module.exports = { cached, bumpCache, setCacheClient };
+async function setUserRevokedBefore(userId, timestampMs = Date.now()) {
+    if (redis) {
+        await redis
+            .set(`user:${userId}:revoked_before`, String(timestampMs), 'EX', getAccessTokenTtlSeconds())
+            .catch(() => {});
+    }
+    return timestampMs;
+}
+
+async function getUserRevokedBefore(userId) {
+    if (!redis) return null;
+    const raw = await redis.get(`user:${userId}:revoked_before`);
+    if (raw === null) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+module.exports = {
+    cached,
+    bumpCache,
+    setCacheClient,
+    getAccessTokenTtlSeconds,
+    setUserRevokedBefore,
+    getUserRevokedBefore,
+};

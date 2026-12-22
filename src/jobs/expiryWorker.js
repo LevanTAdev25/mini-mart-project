@@ -1,8 +1,9 @@
 const prisma = require('../config/prisma');
 const { bumpCache } = require('../config/cache');
+const { todayVnDate } = require('../utils/date');
 
 async function expireOverdueBatches() {
-    const today = new Date(new Date().toISOString().slice(0, 10));
+    const today = todayVnDate();
     const count = await prisma.$transaction(async (tx) => {
         const batches = await tx.inventoryBatch.findMany({
             where: {
@@ -52,7 +53,7 @@ if (process.env.NODE_ENV !== 'test') {
 
     expiryQueue.upsertJobScheduler(
         'daily-expiry-check',
-        { pattern: '0 1 * * *' },
+        { pattern: '0 1 * * *', tz: 'Asia/Ho_Chi_Minh' },
         { name: 'check-expiry' }
     ).catch((err) => {
         console.error('Failed to schedule expiry check job:', err.message);

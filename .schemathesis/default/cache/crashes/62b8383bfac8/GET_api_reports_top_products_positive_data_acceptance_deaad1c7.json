@@ -3,7 +3,7 @@
   "method": "GET",
   "path_template": "/api/reports/top-products",
   "fingerprint": "deaad1c7",
-  "case_id": "TwmLDP",
+  "case_id": "nr4k8R",
   "code_sample": "curl -X GET -H 'Authorization: [Filtered]' 'http://127.0.0.1:3099/api/reports/top-products?from=2000-01-01&to=1999-01-01'",
   "sequence": [
     {
@@ -16,7 +16,7 @@
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "TwmLDP"
+        "X-Schemathesis-TestCaseId": "nr4k8R"
       },
       "response": {
         "status_code": 400,
@@ -37,7 +37,7 @@
           "content-type": "application/json; charset=utf-8",
           "content-length": "68",
           "etag": "W/\"44-Mr/ws16rEEUM3J3LQ3DH1YTq0qI\"",
-          "date": "Sun, 20 Dec 2026 16:09:29 GMT",
+          "date": "Tue, 22 Dec 2026 14:18:13 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
@@ -53,7 +53,7 @@
       ],
       "meta": {
         "generation": {
-          "time": 0.0005273999995552003,
+          "time": 0.0027261999784968793,
           "mode": "positive"
         },
         "components": {
@@ -98,6 +98,8 @@
     }
   ],
   "aliases": [
-    "0I1ROB"
+    "0I1ROB",
+    "TwmLDP",
+    "tSCUhH"
   ]
 }

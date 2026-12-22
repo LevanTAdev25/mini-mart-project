@@ -3,12 +3,12 @@
   "method": "GET",
   "path_template": "/api/inventory/movements",
   "fingerprint": "3ecc77fa",
-  "case_id": "zzQ6uI",
-  "code_sample": "curl -X GET -H 'Authorization: [Filtered]' 'http://127.0.0.1:3099/api/inventory/movements?from=9280-11-10&to=1090-08-31&productId=1&page=17&batchId=1'",
+  "case_id": "RPdySm",
+  "code_sample": "curl -X GET -H 'Authorization: [Filtered]' 'http://127.0.0.1:3099/api/inventory/movements?from=2000-01-01&batchId=1&page=5&pageSize=28&productId=1&to=0001-01-01'",
   "sequence": [
     {
       "method": "GET",
-      "url": "http://127.0.0.1:3099/api/inventory/movements?from=9280-11-10&to=1090-08-31&productId=1&page=17&batchId=1",
+      "url": "http://127.0.0.1:3099/api/inventory/movements?from=2000-01-01&batchId=1&page=5&pageSize=28&productId=1&to=0001-01-01",
       "url_template": "http://127.0.0.1:3099/api/inventory/movements",
       "headers": {
         "User-Agent": "schemathesis/4.36.4",
@@ -16,7 +16,7 @@
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "zzQ6uI"
+        "X-Schemathesis-TestCaseId": "RPdySm"
       },
       "response": {
         "status_code": 400,
@@ -37,7 +37,7 @@
           "content-type": "application/json; charset=utf-8",
           "content-length": "59",
           "etag": "W/\"3b-mBDHppHERxF47zxqS4CgMqn1gpA\"",
-          "date": "Sun, 20 Dec 2026 16:09:33 GMT",
+          "date": "Tue, 22 Dec 2026 14:18:22 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
@@ -53,7 +53,7 @@
       ],
       "meta": {
         "generation": {
-          "time": 0.0023910000163596123,
+          "time": 0.034150100022088736,
           "mode": "positive"
         },
         "components": {
@@ -70,30 +70,7 @@
             "mutations": []
           }
         },
-        "pool_draws": [
-          {
-            "location": "query",
-            "parameter_name": "productId",
-            "resource_name": "Product",
-            "resource_field": "id",
-            "source_operation": "POST /api/inventory/import",
-            "source_status": 201,
-            "source_identity": null,
-            "source_input": true,
-            "source_query": null
-          },
-          {
-            "location": "query",
-            "parameter_name": "batchId",
-            "resource_name": "Batch",
-            "resource_field": "batchId",
-            "source_operation": "POST /api/inventory/adjust",
-            "source_status": 200,
-            "source_identity": null,
-            "source_input": true,
-            "source_query": null
-          }
-        ],
+        "pool_draws": [],
         "pool_misses": [],
         "semantic_draws": [
           {
@@ -104,8 +81,8 @@
             "format_token": "int32",
             "pattern_hash": null,
             "normalized_name": "productid",
-            "value": 37,
-            "source_operation": "POST /api/products"
+            "value": 1,
+            "source_operation": "PATCH /api/products/{productId}"
           }
         ],
         "dictionary_draws": [],
@@ -115,11 +92,12 @@
       "path": "/api/inventory/movements",
       "path_parameters": {},
       "query": {
-        "from": "9280-11-10",
-        "to": "1090-08-31",
+        "from": "2000-01-01",
+        "batchId": 1,
+        "page": 5,
+        "pageSize": 28,
         "productId": 1,
-        "page": 17,
-        "batchId": 1
+        "to": "0001-01-01"
       },
       "case_headers": {
         "Authorization": "[Filtered]"
@@ -135,7 +113,5 @@
       "sent_by_check": false
     }
   ],
-  "aliases": [
-    "FmGJW1"
-  ]
+  "aliases": []
 }

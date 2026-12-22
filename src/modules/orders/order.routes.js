@@ -4,18 +4,24 @@ const auth = require('../../middlewares/auth');
 const authorize = require('../../middlewares/rbac');
 const { listOrders, getOrderDetail, returnOrder } = require('./order.service');
 
+const noNul = (v) => !v.includes('\0');
+const positiveInt = z.number().int().min(1).max(2147483647);
 const date = z.iso.date().refine(value => value >= '0001-01-01');
 const history = z.object({
     from: date.optional(),
     to: date.optional(),
+    shiftId: z.coerce.number().pipe(positiveInt).optional(),
+    status: z.enum(['PENDING_PAYMENT', 'COMPLETED', 'REFUNDED', 'CANCELLED']).optional(),
     page: z.coerce.number().int().min(1).max(2147483647).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(20),
 }).strict().refine(({ from, to }) => !from || !to || from <= to);
 const orderId = z.string().regex(/^[1-9]\d{0,18}$/)
     .refine(id => id.length < 19 || id <= '9223372036854775807');
 const returnInput = z.strictObject({
-    note: z.string().trim().max(500).refine((v) => !v.includes('\0')).optional(),
-});
+    note: z.string().trim().min(3).max(500).refine(noNul),
+    refundMethod: z.enum(['CASH', 'BANK']),
+    refundShiftId: positiveInt.optional(),
+}).refine(({ refundMethod, refundShiftId }) => refundMethod !== 'CASH' || refundShiftId !== undefined);
 
 router.use(auth, authorize('CASHIER', 'MANAGER', 'ADMIN'), (req, res, next) => {
     if (req.user.role === 'CASHIER') {
@@ -49,7 +55,7 @@ router.post('/:id/return', authorize('MANAGER', 'ADMIN'), async (req, res) => {
     if (!id.success || !input.success) {
         return res.status(400).json({ message: 'Thông tin hoàn trả hóa đơn không hợp lệ.' });
     }
-    res.json(await returnOrder({ orderId: id.data, userId: req.user.id, note: input.data.note }));
+    res.json(await returnOrder({ orderId: id.data, userId: req.user.id, ...input.data }));
 });
 
 module.exports = router;

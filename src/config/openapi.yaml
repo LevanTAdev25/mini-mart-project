@@ -44,13 +44,14 @@ paths:
                   refreshToken: { type: string }
                   user:
                     type: object
-                    required: [id, role]
+                    required: [id, username, fullName, role]
                     properties:
                       id: { $ref: '#/components/schemas/PositiveInteger' }
+                      username: { type: string }
+                      fullName: { type: string, nullable: true }
                       role: { type: string, enum: [ADMIN, MANAGER, CASHIER] }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/auth/refresh:
     post:
       tags: [Auth]
@@ -78,7 +79,6 @@ paths:
                   refreshToken: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/auth/logout:
     post:
       tags: [Auth]
@@ -141,15 +141,23 @@ paths:
                 currentPassword: { type: string, format: password, minLength: 1 }
                 newPassword: { type: string, format: password, minLength: 8, maxLength: 72 }
       responses:
-        '204':
-          description: Password changed and all refresh tokens revoked
+        '200':
+          description: Password changed, previous sessions revoked, and a fresh token pair returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken, refreshToken]
+                properties:
+                  accessToken: { type: string }
+                  refreshToken: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /api/users:
     get:
       tags: [Users]
       summary: List user accounts
-      description: Requires ADMIN.
+      description: Requires ADMIN or MANAGER.
       parameters:
         - name: role
           in: query
@@ -278,21 +286,38 @@ paths:
           name: is_active
           description: Only ADMIN and MANAGER can request inactive products (false).
           schema: { type: boolean, default: true }
+        - in: query
+          name: search
+          description: Optional case-insensitive filter by product name or SKU.
+          schema: { type: string, minLength: 1, maxLength: 100, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, maximum: 2147483647, default: 1 }
+        - in: query
+          name: pageSize
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
       responses:
         '200':
-          description: Product array
+          description: Paginated product list
           content:
             application/json:
               schema:
-                type: array
-                items: { $ref: '#/components/schemas/Product' }
+                type: object
+                required: [rows, page, pageSize, hasMore]
+                properties:
+                  rows:
+                    type: array
+                    items: { $ref: '#/components/schemas/Product' }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  hasMore: { type: boolean }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Products]
       summary: Create a product with its selling units
-      description: Requires ADMIN or MANAGER. SKU and non-null barcodes must be unique.
+      description: Requires ADMIN or MANAGER. SKU and non-null barcodes must be unique. At least one unit must have conversion_rate = 1 (base unit).
       requestBody:
         required: true
         content:
@@ -461,7 +486,7 @@ paths:
     post:
       tags: [Inventory]
       summary: Import an inventory batch
-      description: Requires ADMIN or MANAGER. Quantity is expressed in the product's base unit.
+      description: Requires ADMIN or MANAGER. Quantity is expressed in the product's base unit. If expDate is provided, it must be strictly greater than today in Asia/Ho_Chi_Minh. (productId, batchCode) must be unique.
       requestBody:
         required: true
         content:
@@ -495,6 +520,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/inventory/batches:
     get:
       tags: [Inventory]
@@ -536,7 +562,7 @@ paths:
     post:
       tags: [Inventory]
       summary: Adjust batch quantity (stocktake, damaged, or expired write-off)
-      description: Requires ADMIN or MANAGER. DAMAGED and EXPIRED_WRITEOFF require negative qtyChange.
+      description: Requires ADMIN or MANAGER. DAMAGED and EXPIRED_WRITEOFF require negative qtyChange. Note (at least 3 chars) is mandatory. Cannot increase stock on EXPIRED or overdue batches.
       requestBody:
         required: true
         content:
@@ -545,20 +571,20 @@ paths:
               oneOf:
                 - type: object
                   additionalProperties: false
-                  required: [batchId, type, qtyChange]
+                  required: [batchId, type, qtyChange, note]
                   properties:
                     batchId: { $ref: '#/components/schemas/PositiveInteger' }
                     type: { type: string, enum: [DAMAGED, EXPIRED_WRITEOFF] }
                     qtyChange: { type: integer, minimum: -2147483647, maximum: -1 }
-                    note: { type: string, maxLength: 500, pattern: '^[^\x00]*$' }
+                    note: { type: string, minLength: 3, maxLength: 500, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
                 - type: object
                   additionalProperties: false
-                  required: [batchId, type, qtyChange]
+                  required: [batchId, type, qtyChange, note]
                   properties:
                     batchId: { $ref: '#/components/schemas/PositiveInteger' }
                     type: { type: string, enum: [STOCKTAKE_ADJUST] }
                     qtyChange: { type: integer, minimum: -2147483647, maximum: 2147483647, not: { enum: [0] } }
-                    note: { type: string, maxLength: 500, pattern: '^[^\x00]*$' }
+                    note: { type: string, minLength: 3, maxLength: 500, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
       responses:
         '200':
           description: Adjustment applied
@@ -603,7 +629,7 @@ paths:
     get:
       tags: [Shifts]
       summary: Get the current account's open shift
-      description: Requires CASHIER, MANAGER, or ADMIN.
+      description: Requires CASHIER or MANAGER.
       responses:
         '200':
           description: Open shift or JSON null if the account has no open shift
@@ -627,7 +653,7 @@ paths:
     post:
       tags: [Shifts]
       summary: Open a cashier shift
-      description: Requires CASHIER, MANAGER, or ADMIN. Each account may have one open shift.
+      description: Requires CASHIER or MANAGER. Each account may have one open shift.
       requestBody:
         required: true
         content:
@@ -664,6 +690,12 @@ paths:
         - name: to
           in: query
           schema: { type: string, format: date }
+        - name: shiftId
+          in: query
+          schema: { $ref: '#/components/schemas/PositiveInteger' }
+        - name: status
+          in: query
+          schema: { type: string, enum: [PENDING_PAYMENT, COMPLETED, REFUNDED, CANCELLED] }
         - name: page
           in: query
           schema: { type: integer, minimum: 1, maximum: 2147483647, default: 1 }
@@ -746,14 +778,24 @@ paths:
           required: true
           schema: { type: string, pattern: '^[1-9][0-9]{0,18}$', example: '42' }
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              properties:
-                note: { type: string, maxLength: 500 }
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [note, refundMethod]
+                  properties:
+                    note: { type: string, minLength: 3, maxLength: 500, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+                    refundMethod: { type: string, enum: [BANK] }
+                - type: object
+                  additionalProperties: false
+                  required: [note, refundMethod, refundShiftId]
+                  properties:
+                    note: { type: string, minLength: 3, maxLength: 500, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+                    refundMethod: { type: string, enum: [CASH] }
+                    refundShiftId: { $ref: '#/components/schemas/PositiveInteger' }
       responses:
         '200':
           description: Order refunded and stock restored
@@ -771,6 +813,66 @@ paths:
         - name: Idempotency-Key
           in: header
           description: Reuse the key when retrying the same checkout with the same account and body. The key is saved with the order. Using it with a different checkout returns 409.
+          schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[!-~]+$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shiftId, items]
+              properties:
+                shiftId: { $ref: '#/components/schemas/PositiveInteger' }
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [unit_id, qty]
+                    properties:
+                      unit_id: { $ref: '#/components/schemas/PositiveInteger' }
+                      qty: { $ref: '#/components/schemas/PositiveInteger' }
+                payments:
+                  type: array
+                  minItems: 0
+                  items:
+                    type: object
+                    required: [method, amount]
+                    properties:
+                      method: { type: string, enum: [CASH, BANK] }
+                      amount: { $ref: '#/components/schemas/PositiveAmount' }
+                discountAmount: { $ref: '#/components/schemas/Amount', default: 0 }
+                discountReason: { type: string, minLength: 1, maxLength: 500, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+            example:
+              shiftId: 1
+              items: [{ unit_id: 3, qty: 2 }]
+              payments: [{ method: CASH, amount: 20000 }]
+      responses:
+        '201':
+          description: Sale completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orderId, orderCode, total]
+                properties:
+                  orderId: { type: string, example: '1' }
+                  orderCode: { type: string, example: ORD539e1c9b9cb4d15dbe7bde04 }
+                  total: { type: number, example: 20000 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/payments/vietqr:
+    post:
+      tags: [Payments]
+      summary: Create a pending VietQR (BANK) payment order and generate QR URL
+      description: Requires CASHIER or MANAGER and an open shift owned by the authenticated user. Reserves FEFO stock immediately, creates an order with status PENDING_PAYMENT, and returns an img.vietqr.io Quick Link URL. Supports pure BANK or split CASH + BANK with exactly one positive integer VND BANK payment.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Reuse the key when retrying the same VietQR checkout with the same account and body.
           schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[!-~]+$' }
       requestBody:
         required: true
@@ -797,25 +899,201 @@ paths:
                     type: object
                     required: [method, amount]
                     properties:
-                      method: { type: string, enum: [CASH, BANK, MIXED] }
-                      amount: { $ref: '#/components/schemas/Amount' }
+                      method: { type: string, enum: [CASH, BANK] }
+                      amount: { $ref: '#/components/schemas/PositiveAmount' }
                 discountAmount: { $ref: '#/components/schemas/Amount', default: 0 }
+                discountReason: { type: string, minLength: 1, maxLength: 500, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
             example:
               shiftId: 1
               items: [{ unit_id: 3, qty: 2 }]
-              payments: [{ method: CASH, amount: 20000 }]
+              payments: [{ method: BANK, amount: 20000 }]
       responses:
         '201':
-          description: Sale completed
+          description: Pending VietQR order created
           content:
             application/json:
               schema:
                 type: object
-                required: [orderId, orderCode, total]
+                required: [orderId, orderCode, status, total, bankAmount, paymentCode, qrUrl, bankInfo, expiresAt]
                 properties:
-                  orderId: { type: string, example: '1' }
+                  orderId: { type: string, example: '42' }
                   orderCode: { type: string, example: ORD539e1c9b9cb4d15dbe7bde04 }
+                  status: { type: string, example: PENDING_PAYMENT }
                   total: { type: number, example: 20000 }
+                  bankAmount: { type: number, example: 20000 }
+                  paymentCode: { type: string, example: MM4A7F9B2C1D }
+                  qrUrl: { type: string, example: 'https://img.vietqr.io/image/VCB-0123456789-compact2.png?amount=20000&addInfo=MM4A7F9B2C1D' }
+                  bankInfo:
+                    type: object
+                    required: [bankId, accountNo, accountName, template]
+                    properties:
+                      bankId: { type: string, example: VCB }
+                      accountNo: { type: string, example: '0123456789' }
+                      accountName: { type: string, nullable: true, example: MINI MART }
+                      template: { type: string, example: compact2 }
+                  expiresAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/payments/vietqr/webhook:
+    post:
+      tags: [Payments]
+      summary: Receive SePay incoming transfer webhook
+      description: "Authenticates via header `Authorization: Apikey <VIETQR_WEBHOOK_SECRET>`. Ignores non-incoming, mismatched account, missing code, mismatched amount, duplicate, already paid, and cancelled orders with HTTP 200 so SePay does not retry indefinitely."
+      security:
+        - sepayApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, transferType, transferAmount]
+              properties:
+                id:
+                  oneOf:
+                    - type: integer
+                    - type: string
+                      minLength: 1
+                      maxLength: 80
+                      pattern: '^[^\x00]+$'
+                transferType: { type: string, minLength: 1, maxLength: 20, pattern: '^[^\x00]+$', example: in }
+                transferAmount: { $ref: '#/components/schemas/Amount' }
+                content: { type: string, maxLength: 1000, pattern: '^[^\x00]*$', example: 'CHUYEN KHOAN MM4A7F9B2C1D' }
+                accountNumber: { type: string, maxLength: 60, pattern: '^[^\x00]*$', example: '0123456789' }
+            example:
+              id: 92704
+              transferType: in
+              transferAmount: 20000
+              content: 'CHUYEN KHOAN MM4A7F9B2C1D'
+              accountNumber: '0123456789'
+      responses:
+        '200':
+          description: Webhook processed or safely ignored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success: { type: boolean, example: true }
+                  ignored: { type: boolean }
+                  reason: { type: string }
+                  orderId: { type: string }
+                  orderCode: { type: string }
+                  status: { type: string }
+                  paidAt: { type: string, format: date-time }
+                  providerTxId: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/payments/vietqr/{orderId}/status:
+    get:
+      tags: [Payments]
+      summary: Poll VietQR payment status for an order
+      description: CASHIER sees only their own orders. MANAGER and ADMIN see all orders.
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$', example: '42' }
+      responses:
+        '200':
+          description: VietQR payment status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orderId, orderCode, status, paymentStatus, total, bankAmount, paymentCode, qrUrl, expiresAt, paidAt, providerTxId, isExpired]
+                properties:
+                  orderId: { type: string, example: '42' }
+                  orderCode: { type: string, example: ORD539e1c9b9cb4d15dbe7bde04 }
+                  status: { type: string, enum: [PENDING_PAYMENT, COMPLETED, CANCELLED, REFUNDED] }
+                  paymentStatus: { type: string, enum: [PENDING, PAID, CANCELLED] }
+                  total: { type: string, example: '20000.00' }
+                  bankAmount: { type: string, example: '20000.00' }
+                  paymentCode: { type: string, example: MM4A7F9B2C1D }
+                  qrUrl: { type: string, nullable: true }
+                  expiresAt: { type: string, format: date-time, nullable: true }
+                  paidAt: { type: string, format: date-time, nullable: true }
+                  providerTxId: { type: string, nullable: true }
+                  isExpired: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/payments/vietqr/{orderId}/cancel:
+    post:
+      tags: [Payments]
+      summary: Cancel a pending VietQR order and restore reserved FEFO stock
+      description: CASHIER can cancel only their own pending order. MANAGER and ADMIN can cancel any pending order.
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$', example: '42' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note: { type: string, maxLength: 500, pattern: '^[^\x00]*$' }
+      responses:
+        '200':
+          description: Pending order cancelled and stock restored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orderId, status, restoredMovements]
+                properties:
+                  orderId: { type: string, example: '42' }
+                  status: { type: string, example: CANCELLED }
+                  restoredMovements: { type: integer, example: 1 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/payments/vietqr/{orderId}/confirm:
+    post:
+      tags: [Payments]
+      summary: Manually confirm a pending VietQR payment (fallback)
+      description: Requires MANAGER or ADMIN. Marks the pending order COMPLETED and payments PAID when the SePay webhook is delayed or unavailable.
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[1-9][0-9]{0,18}$', example: '42' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                referenceCode: { type: string, minLength: 1, maxLength: 80, pattern: '^[^\x00]*$' }
+      responses:
+        '200':
+          description: Pending order manually confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orderId, orderCode, status, paidAt, providerTxId]
+                properties:
+                  orderId: { type: string, example: '42' }
+                  orderCode: { type: string, example: ORD539e1c9b9cb4d15dbe7bde04 }
+                  status: { type: string, example: COMPLETED }
+                  paidAt: { type: string, format: date-time }
+                  providerTxId: { type: string, example: 'manual:FT123456' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -825,7 +1103,7 @@ paths:
     post:
       tags: [Shifts]
       summary: Close a cashier shift
-      description: Requires CASHIER, MANAGER, or ADMIN. Expected cash includes opening cash and completed CASH payments. Include a note when actual cash differs.
+      description: Requires CASHIER or MANAGER. Expected cash includes opening cash and completed/refunded CASH payments in this shift minus cash refunds paid out from this shift. Include a note when actual cash differs.
       requestBody:
         required: true
         content:
@@ -853,6 +1131,34 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/shifts/{id}/force-close:
+    post:
+      tags: [Shifts]
+      summary: Force-close an open shift on behalf of another cashier
+      description: Requires MANAGER or ADMIN. Note (at least 3 chars) is mandatory and closedBy is recorded.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/PositiveInteger' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [actualCash, note]
+              properties:
+                actualCash: { $ref: '#/components/schemas/Amount' }
+                note: { type: string, minLength: 3, maxLength: 500, pattern: '^[^\x00]*[^\s\x00][^\x00]*$' }
+      responses:
+        '200':
+          description: Shift force-closed (CLOSED or PENDING_APPROVAL depending on variance)
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /api/shifts/history:
     get:
@@ -903,6 +1209,10 @@ paths:
                         note: { type: string, nullable: true, example: Két thiếu tiền khi đóng ca }
                         openedAt: { type: string, format: date-time }
                         closedAt: { type: string, format: date-time, nullable: true }
+                        closedBy: { type: integer, nullable: true }
+                        approvedBy: { type: integer, nullable: true }
+                        approvedAt: { type: string, format: date-time, nullable: true }
+                        approvalNote: { type: string, nullable: true }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -936,7 +1246,7 @@ paths:
     post:
       tags: [Shifts]
       summary: Approve a shift after reviewing the cash variance
-      description: Requires MANAGER or ADMIN. Changes PENDING_APPROVAL to CLOSED.
+      description: Requires MANAGER or ADMIN. Changes PENDING_APPROVAL to CLOSED. Cannot approve your own shift (403).
       requestBody:
         required: true
         content:
@@ -946,6 +1256,7 @@ paths:
               required: [shiftId]
               properties:
                 shiftId: { $ref: '#/components/schemas/PositiveInteger' }
+                note: { type: string, maxLength: 500, pattern: '^[^\x00]*$' }
             example: { shiftId: 7 }
       responses:
         '200':
@@ -954,10 +1265,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [shiftId, status]
+                required: [shiftId, status, approvedBy, approvedAt, approvalNote]
                 properties:
                   shiftId: { $ref: '#/components/schemas/PositiveInteger' }
                   status: { type: string, enum: [CLOSED] }
+                  approvedBy: { $ref: '#/components/schemas/PositiveInteger' }
+                  approvedAt: { type: string, format: date-time }
+                  approvalNote: { type: string, nullable: true }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1006,6 +1320,10 @@ paths:
                         cogs: { type: string, nullable: true, example: '20000.00' }
                         grossProfit: { type: string, nullable: true, example: '10000.00' }
                         ordersWithoutCost: { type: integer, minimum: 0 }
+                        refundedCount: { type: integer, minimum: 0 }
+                        refundedTotal: { type: string, example: '0.00' }
+                        inventoryLoss: { type: string, nullable: true, example: '0.00' }
+                        netProfitEstimate: { type: string, nullable: true, example: '10000.00' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1067,10 +1385,15 @@ paths:
     get:
       tags: [Reports]
       summary: Current sellable inventory valuation by import price
-      description: Requires ADMIN or MANAGER.
+      description: Requires ADMIN or MANAGER. Defaults to active products only.
+      parameters:
+        - name: includeInactive
+          in: query
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: Inventory valuation summary and breakdown by product
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 components:
@@ -1085,6 +1408,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    sepayApiKey:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: 'SePay API key in format: Apikey <VIETQR_WEBHOOK_SECRET>'
   schemas:
     OrderSummary:
       type: object
@@ -1098,7 +1426,12 @@ components:
         status: { type: string, nullable: true, example: COMPLETED }
         subtotal: { type: string, example: '20000.00' }
         discountTotal: { type: string, example: '0.00' }
+        discountReason: { type: string, nullable: true }
         total: { type: string, example: '20000.00' }
+        refundMethod: { type: string, nullable: true, enum: [CASH, BANK] }
+        refundShiftId: { type: integer, nullable: true }
+        refundedBy: { type: integer, nullable: true }
+        refundedAt: { type: string, format: date-time, nullable: true }
     PositiveInteger:
       type: integer
       format: int32
@@ -1107,6 +1440,10 @@ components:
     Amount:
       type: number
       minimum: 0
+      maximum: 9999999999999.99
+    PositiveAmount:
+      type: number
+      minimum: 0.01
       maximum: 9999999999999.99
     AvailableBaseQuantity:
       type: integer
@@ -1171,8 +1508,8 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
-    TooManyRequests:
-      description: Quá nhiều yêu cầu trong khoảng thời gian ngắn
+    ServiceUnavailable:
+      description: Dịch vụ hoặc cấu hình tích hợp chưa sẵn sàng
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

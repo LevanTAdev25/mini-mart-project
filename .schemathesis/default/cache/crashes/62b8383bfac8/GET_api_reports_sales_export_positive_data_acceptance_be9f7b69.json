@@ -3,12 +3,12 @@
   "method": "GET",
   "path_template": "/api/reports/sales/export",
   "fingerprint": "be9f7b69",
-  "case_id": "krdSTo",
-  "code_sample": "curl -X GET -H 'Authorization: [Filtered]' 'http://127.0.0.1:3099/api/reports/sales/export?from=2026-12-01&shiftId=2&groupBy=day'",
+  "case_id": "AKHiwv",
+  "code_sample": "curl -X GET -H 'Authorization: [Filtered]' 'http://127.0.0.1:3099/api/reports/sales/export?from=2026-12-01&shiftId=32&groupBy=day'",
   "sequence": [
     {
       "method": "GET",
-      "url": "http://127.0.0.1:3099/api/reports/sales/export?from=2026-12-01&shiftId=2&groupBy=day",
+      "url": "http://127.0.0.1:3099/api/reports/sales/export?from=2026-12-01&shiftId=32&groupBy=day",
       "url_template": "http://127.0.0.1:3099/api/reports/sales/export",
       "headers": {
         "User-Agent": "schemathesis/4.36.4",
@@ -16,7 +16,7 @@
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "krdSTo"
+        "X-Schemathesis-TestCaseId": "AKHiwv"
       },
       "response": {
         "status_code": 400,
@@ -37,7 +37,7 @@
           "content-type": "application/json; charset=utf-8",
           "content-length": "53",
           "etag": "W/\"35-+h+ao4ou+Hh9TY6Y0UapOQWt93o\"",
-          "date": "Sun, 20 Dec 2026 16:09:10 GMT",
+          "date": "Tue, 22 Dec 2026 14:18:00 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
@@ -53,7 +53,7 @@
       ],
       "meta": {
         "generation": {
-          "time": 6.500020390376449e-06,
+          "time": 1.6200006939470768e-05,
           "mode": "positive"
         },
         "components": {
@@ -77,7 +77,7 @@
             "parameter_name": "shiftId",
             "resource_name": "Shift",
             "resource_field": "shiftId",
-            "source_operation": "POST /api/shifts/approve",
+            "source_operation": "POST /api/shifts/{id}/force-close",
             "source_status": 200,
             "source_identity": null,
             "source_input": true,
@@ -94,7 +94,7 @@
           },
           "QUERY": {
             "from": "2026-12-01",
-            "shiftId": 2,
+            "shiftId": 32,
             "groupBy": "day"
           }
         }
@@ -103,7 +103,7 @@
       "path_parameters": {},
       "query": {
         "from": "2026-12-01",
-        "shiftId": "2",
+        "shiftId": "32",
         "groupBy": "day"
       },
       "case_headers": {
@@ -121,6 +121,8 @@
     }
   ],
   "aliases": [
-    "ZBKwvd"
+    "ZBKwvd",
+    "krdSTo",
+    "ciajcu"
   ]
 }

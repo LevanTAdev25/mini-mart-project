@@ -2,12 +2,22 @@
 const prisma = require('../../config/prisma');
 const { fromCents, maxCents, toCents, toMoney } = require('../../utils/money');
 
-async function cashRevenueForShift(db, shiftId) {
-    const agg = await db.payment.aggregate({
-        _sum: { amount: true },
-        where: { method: 'CASH', order: { shiftId, status: 'COMPLETED' } },
-    });
-    return agg._sum.amount ?? '0.00';
+// Count cash collected from both COMPLETED and REFUNDED sales in this shift,
+// then subtract cash refunds paid out from this shift so historical shifts never drift.
+async function cashNetCentsForShift(db, shiftId) {
+    const [cashInAgg, cashOutAgg] = await Promise.all([
+        db.payment.aggregate({
+            _sum: { amount: true },
+            where: { method: 'CASH', order: { shiftId, status: { in: ['COMPLETED', 'REFUNDED'] } } },
+        }),
+        db.order.aggregate({
+            _sum: { total: true },
+            where: { status: 'REFUNDED', refundMethod: 'CASH', refundShiftId: shiftId },
+        }),
+    ]);
+    const cashInCents = toCents(cashInAgg?._sum?.amount ?? '0.00');
+    const cashOutCents = toCents(cashOutAgg?._sum?.total ?? '0.00');
+    return cashInCents - cashOutCents;
 }
 
 const optionalMoney = (value) => (value == null ? null : toMoney(value));
@@ -19,8 +29,8 @@ async function getCurrentShift(cashierId) {
     });
     if (!shift) return null;
 
-    const cashRevenue = await cashRevenueForShift(prisma, shift.id);
-    const expectedCash = fromCents(toCents(shift.openingCash) + toCents(cashRevenue));
+    const cashNetCents = await cashNetCentsForShift(prisma, shift.id);
+    const expectedCash = fromCents(toCents(shift.openingCash) + cashNetCents);
     return {
         shiftId: shift.id,
         openingCash: Number(shift.openingCash),
@@ -46,6 +56,51 @@ async function openShift(cashierId, openingCash) {
     }
 }
 
+async function finalizeShiftCloseTx(tx, { shiftId, openingCash, actualCash, note, closedBy = null }) {
+    const pendingOrder = await tx.order.findFirst({
+        where: { shiftId, status: 'PENDING_PAYMENT' },
+        select: { id: true },
+    });
+    if (pendingOrder) {
+        throw Object.assign(
+            new Error('Ca này còn đơn hàng đang chờ thanh toán VietQR. Vui lòng hoàn tất hoặc hủy trước khi đóng ca.'),
+            { status: 409 }
+        );
+    }
+
+    const cashNetCents = await cashNetCentsForShift(tx, shiftId);
+    const expectedCents = toCents(openingCash) + cashNetCents;
+    const actualCents = toCents(actualCash);
+    const varianceCents = actualCents - expectedCents;
+    if (Math.abs(expectedCents) > maxCents || Math.abs(varianceCents) > maxCents) {
+        throw Object.assign(new Error('Số tiền dự kiến hoặc mức chênh lệch của ca vượt giới hạn cho phép.'), { status: 409 });
+    }
+    const expected = fromCents(expectedCents);
+    const actual = fromCents(actualCents);
+    const variance = fromCents(varianceCents);
+
+    if (variance !== 0 && !note) {
+        const err = new Error('Vui lòng nhập ghi chú giải trình khi tiền trong két bị lệch.');
+        err.status = 400;
+        throw err;
+    }
+
+    const status = variance === 0 ? 'CLOSED' : 'PENDING_APPROVAL';
+    await tx.shift.update({
+        where: { id: shiftId },
+        data: {
+            actualCash: toMoney(actual),
+            expectedCash: toMoney(expected),
+            variance: toMoney(variance),
+            note: note || null,
+            status,
+            closedAt: new Date(),
+            ...(closedBy !== null ? { closedBy } : {}),
+        },
+    });
+    return { expected, actual, variance, status };
+}
+
 async function closeShift({ shiftId, cashierId, actualCash, note }) {
     return prisma.$transaction(async (tx) => {
         const [shift] = await tx.$queryRaw`
@@ -58,36 +113,36 @@ async function closeShift({ shiftId, cashierId, actualCash, note }) {
             err.status = 400;
             throw err;
         }
-
-        const cashRevenue = await cashRevenueForShift(tx, shiftId);
-        const expectedCents = toCents(shift.opening_cash) + toCents(cashRevenue);
-        const actualCents = toCents(actualCash);
-        const varianceCents = actualCents - expectedCents;
-        if (expectedCents > maxCents || Math.abs(varianceCents) > maxCents) {
-            throw Object.assign(new Error('Số tiền dự kiến hoặc mức chênh lệch của ca vượt giới hạn cho phép.'), { status: 409 });
-        }
-        const expected = fromCents(expectedCents);
-        const actual = fromCents(actualCents);
-        const variance = fromCents(varianceCents);
-
-        if (variance !== 0 && !note) {
-            const err = new Error('Vui lòng nhập ghi chú giải trình khi tiền trong két bị lệch.');
-            err.status = 400;
-            throw err;
-        }
-
-        await tx.shift.update({
-            where: { id: shiftId },
-            data: {
-                actualCash: toMoney(actual),
-                expectedCash: toMoney(expected),
-                variance: toMoney(variance),
-                note: note || null,
-                status: variance === 0 ? 'CLOSED' : 'PENDING_APPROVAL',
-                closedAt: new Date(),
-            },
+        const { expected, actual, variance } = await finalizeShiftCloseTx(tx, {
+            shiftId,
+            openingCash: shift.opening_cash,
+            actualCash,
+            note,
         });
         return { expected, actual, variance };
+    });
+}
+
+async function forceCloseShift({ shiftId, actorId, actualCash, note }) {
+    return prisma.$transaction(async (tx) => {
+        const [shift] = await tx.$queryRaw`
+            SELECT id, opening_cash FROM shifts
+            WHERE id = ${shiftId} AND status = 'OPEN'
+            FOR UPDATE
+        `;
+        if (!shift) {
+            const existing = await tx.shift.findUnique({ where: { id: shiftId }, select: { id: true } });
+            if (!existing) throw Object.assign(new Error('Không tìm thấy ca.'), { status: 404 });
+            throw Object.assign(new Error('Ca này không ở trạng thái đang mở.'), { status: 409 });
+        }
+        const result = await finalizeShiftCloseTx(tx, {
+            shiftId,
+            openingCash: shift.opening_cash,
+            actualCash,
+            note,
+            closedBy: actorId,
+        });
+        return { shiftId, ...result, closedBy: actorId };
     });
 }
 
@@ -115,6 +170,10 @@ async function listShiftHistory({ cashierId, status, page, pageSize }) {
         note: s.note,
         openedAt: s.openedAt,
         closedAt: s.closedAt,
+        closedBy: s.closedBy ?? null,
+        approvedBy: s.approvedBy ?? null,
+        approvedAt: s.approvedAt ?? null,
+        approvalNote: s.approvalNote ?? null,
     }));
     return { rows, page, pageSize, hasMore: shifts.length > pageSize };
 }
@@ -137,18 +196,38 @@ async function listPendingShifts() {
     }));
 }
 
-async function approveShift(shiftId) {
-    const updated = await prisma.shift.updateMany({
-        where: { id: shiftId, status: 'PENDING_APPROVAL' },
-        data: { status: 'CLOSED' },
-    });
-    if (updated.count > 0) return { shiftId, status: 'CLOSED' };
+async function approveShift({ shiftId, approverId, note = null }) {
+    return prisma.$transaction(async (tx) => {
+        const existing = await tx.shift.findUnique({
+            where: { id: shiftId },
+            select: { id: true, cashierId: true, status: true },
+        });
+        if (!existing) {
+            throw Object.assign(new Error('Không tìm thấy ca.'), { status: 404 });
+        }
+        if (existing.status !== 'PENDING_APPROVAL') {
+            throw Object.assign(new Error('Ca này không ở trạng thái chờ duyệt.'), { status: 409 });
+        }
+        if (existing.cashierId === approverId) {
+            throw Object.assign(new Error('Bạn không thể tự duyệt ca của chính mình.'), { status: 403 });
+        }
 
-    const existing = await prisma.shift.findUnique({ where: { id: shiftId }, select: { id: true } });
-    if (!existing) {
-        throw Object.assign(new Error('Không tìm thấy ca.'), { status: 404 });
-    }
-    throw Object.assign(new Error('Ca này không ở trạng thái chờ duyệt.'), { status: 409 });
+        const approvedAt = new Date();
+        const approvalNote = note || null;
+        await tx.shift.update({
+            where: { id: shiftId },
+            data: { status: 'CLOSED', approvedBy: approverId, approvedAt, approvalNote },
+        });
+        return { shiftId, status: 'CLOSED', approvedBy: approverId, approvedAt, approvalNote };
+    });
 }
 
-module.exports = { openShift, getCurrentShift, closeShift, listShiftHistory, listPendingShifts, approveShift };
+module.exports = {
+    openShift,
+    getCurrentShift,
+    closeShift,
+    forceCloseShift,
+    listShiftHistory,
+    listPendingShifts,
+    approveShift,
+};

@@ -3,8 +3,8 @@
   "method": "POST",
   "path_template": "/api/inventory/adjust",
   "fingerprint": "13671e0a",
-  "case_id": "9EaV3x",
-  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"batchId\": 1, \"note\": \"\", \"qtyChange\": 2147483646, \"type\": \"STOCKTAKE_ADJUST\"}' http://127.0.0.1:3099/api/inventory/adjust",
+  "case_id": "A0sjrF",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"type\": \"EXPIRED_WRITEOFF\", \"note\": \"\\u00f5\\u0013\\u0081\\u000e\\u00aai\", \"batchId\": 2, \"qtyChange\": -7618}' http://127.0.0.1:3099/api/inventory/adjust",
   "sequence": [
     {
       "method": "POST",
@@ -16,9 +16,9 @@
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "9EaV3x",
+        "X-Schemathesis-TestCaseId": "A0sjrF",
         "Content-Type": "application/json",
-        "Content-Length": "79"
+        "Content-Length": "105"
       },
       "response": {
         "status_code": 400,
@@ -37,13 +37,13 @@
           "x-xss-protection": "0",
           "access-control-allow-origin": "*",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "89",
-          "etag": "W/\"59-uPKSJkqKubn/zrM0+Bmk2jtGqqU\"",
-          "date": "Sun, 20 Dec 2026 16:09:02 GMT",
+          "content-length": "75",
+          "etag": "W/\"4b-+REarGo4RM0hK5nBhXbPOgmLdPE\"",
+          "date": "Tue, 22 Dec 2026 14:17:47 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
-        "body": "{\"message\":\"S\u1ed1 l\u01b0\u1ee3ng t\u1ed3n kho sau \u0111i\u1ec1u ch\u1ec9nh v\u01b0\u1ee3t gi\u1edbi h\u1ea1n cho ph\u00e9p.\"}"
+        "body": "{\"message\":\"S\u1ed1 l\u01b0\u1ee3ng t\u1ed3n kho sau \u0111i\u1ec1u ch\u1ec9nh kh\u00f4ng th\u1ec3 \u00e2m.\"}"
       },
       "link": null,
       "checks": [
@@ -55,7 +55,7 @@
       ],
       "meta": {
         "generation": {
-          "time": 2.5600020308047533e-05,
+          "time": 8.979998528957367e-05,
           "mode": "positive"
         },
         "components": {
@@ -66,7 +66,7 @@
           "name": "coverage",
           "data": {
             "type": "CoveragePhaseData",
-            "description": "Object with valid 'qtyChange' value: Near-boundary number",
+            "description": "Object with valid 'batchId' value: Near-boundary number",
             "location": null,
             "parameter": "application/json",
             "parameter_location": "BODY",
@@ -99,10 +99,10 @@
       "case_body": {
         "encoding": "json",
         "value": {
-          "batchId": 1,
-          "note": "",
-          "qtyChange": 2147483646,
-          "type": "STOCKTAKE_ADJUST"
+          "type": "EXPIRED_WRITEOFF",
+          "note": "\u00f5\u0013\u0081\u000e\u00aai",
+          "batchId": 2,
+          "qtyChange": -7618
         }
       },
       "media_type": "application/json",
@@ -113,6 +113,8 @@
     }
   ],
   "aliases": [
-    "CkgIDR"
+    "CkgIDR",
+    "9EaV3x",
+    "Cp7BPn"
   ]
 }

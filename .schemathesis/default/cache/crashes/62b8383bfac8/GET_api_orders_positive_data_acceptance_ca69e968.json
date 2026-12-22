@@ -3,12 +3,12 @@
   "method": "GET",
   "path_template": "/api/orders",
   "fingerprint": "ca69e968",
-  "case_id": "DqH909",
-  "code_sample": "curl -X GET -H 'Authorization: [Filtered]' 'http://127.0.0.1:3099/api/orders?pageSize=20&page=4917322&from=1542-10-12&to=0415-09-04'",
+  "case_id": "pdzCfH",
+  "code_sample": "curl -X GET -H 'Authorization: [Filtered]' 'http://127.0.0.1:3099/api/orders?from=2000-01-01&shiftId=33&page=1&pageSize=1&to=0712-06-07&status=REFUNDED'",
   "sequence": [
     {
       "method": "GET",
-      "url": "http://127.0.0.1:3099/api/orders?pageSize=20&page=4917322&from=1542-10-12&to=0415-09-04",
+      "url": "http://127.0.0.1:3099/api/orders?from=2000-01-01&shiftId=33&page=1&pageSize=1&to=0712-06-07&status=REFUNDED",
       "url_template": "http://127.0.0.1:3099/api/orders",
       "headers": {
         "User-Agent": "schemathesis/4.36.4",
@@ -16,7 +16,7 @@
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "DqH909"
+        "X-Schemathesis-TestCaseId": "pdzCfH"
       },
       "response": {
         "status_code": 400,
@@ -37,7 +37,7 @@
           "content-type": "application/json; charset=utf-8",
           "content-length": "66",
           "etag": "W/\"42-ySeWXWV6TuDroK3vdhaPPidHA4I\"",
-          "date": "Sun, 20 Dec 2026 16:09:28 GMT",
+          "date": "Tue, 22 Dec 2026 14:18:18 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
@@ -53,7 +53,7 @@
       ],
       "meta": {
         "generation": {
-          "time": 0.0006351000047288835,
+          "time": 0.004218299989588559,
           "mode": "positive"
         },
         "components": {
@@ -72,7 +72,19 @@
         },
         "pool_draws": [],
         "pool_misses": [],
-        "semantic_draws": [],
+        "semantic_draws": [
+          {
+            "path": [
+              "shiftId"
+            ],
+            "type_token": "integer",
+            "format_token": "int32",
+            "pattern_hash": null,
+            "normalized_name": "shiftid",
+            "value": 33,
+            "source_operation": "GET /api/products"
+          }
+        ],
         "dictionary_draws": [],
         "constants_draws": [],
         "raw_containers": {}
@@ -80,10 +92,12 @@
       "path": "/api/orders",
       "path_parameters": {},
       "query": {
-        "pageSize": 20,
-        "page": 4917322,
-        "from": "1542-10-12",
-        "to": "0415-09-04"
+        "from": "2000-01-01",
+        "shiftId": 33,
+        "page": 1,
+        "pageSize": 1,
+        "to": "0712-06-07",
+        "status": "REFUNDED"
       },
       "case_headers": {
         "Authorization": "[Filtered]"
@@ -100,6 +114,8 @@
     }
   ],
   "aliases": [
-    "rLlBnf"
+    "rLlBnf",
+    "DqH909",
+    "bIi3Aw"
   ]
 }

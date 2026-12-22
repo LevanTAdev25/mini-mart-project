@@ -21,32 +21,45 @@ const sellingUnit = z.object({
     barcode: z.string().trim().min(1).max(50).refine(noNul).nullish(),
     price: z.number().min(0).max(maxAmount),
 });
-const productInput = z.object({
+const productBase = z.object({
     sku: z.string().trim().min(1).max(50).refine(noNul),
     name: z.string().trim().min(1).max(200).refine(noNul),
     base_unit: z.string().trim().min(1).max(20).refine(noNul),
     min_stock_threshold: nonNegInt.default(0),
     units: z.array(sellingUnit).min(1),
 });
-const productChanges = productInput.pick({ sku: true, name: true })
+const productInput = productBase.refine((data) => data.units.some((u) => u.conversion_rate === 1));
+const productListQuery = z.strictObject({
+    is_active: z.enum(['true', 'false']).default('true'),
+    search: z.string().trim().min(1).max(100).refine(noNul).optional(),
+    page: z.coerce.number().int().min(1).max(2147483647).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+const productChanges = productBase.pick({ sku: true, name: true })
     .extend({ is_active: z.boolean(), min_stock_threshold: nonNegInt })
     .partial().strict().refine((data) => Object.keys(data).length > 0);
 const unitChanges = sellingUnit.pick({ unit_name: true, barcode: true, price: true })
     .partial().strict().refine((data) => Object.keys(data).length > 0);
 
-const activeFilter = z.enum(['true', 'false']).default('true');
 const requireManager = authorize('ADMIN', 'MANAGER');
 
 function filterCatalog(req, res, next) {
-    const filter = activeFilter.safeParse(req.query.is_active);
-    if (!filter.success) return res.status(400).json({ message: 'is_active phải là true hoặc false.' });
-    res.locals.isActive = filter.data === 'true';
-    if (!res.locals.isActive) return requireManager(req, res, next);
+    const query = productListQuery.safeParse(req.query);
+    if (!query.success) {
+        return res.status(400).json({ message: 'is_active phải là true hoặc false và bộ lọc tìm kiếm/phân trang phải hợp lệ.' });
+    }
+    res.locals.catalogQuery = {
+        isActive: query.data.is_active === 'true',
+        search: query.data.search,
+        page: query.data.page,
+        pageSize: query.data.pageSize,
+    };
+    if (!res.locals.catalogQuery.isActive) return requireManager(req, res, next);
     next();
 }
 
 router.get('/', auth, filterCatalog, async (req, res) => {
-    res.json(await listProducts(res.locals.isActive));
+    res.json(await listProducts(res.locals.catalogQuery));
 });
 
 router.post('/', auth, authorize('ADMIN', 'MANAGER'), async (req, res) => {
