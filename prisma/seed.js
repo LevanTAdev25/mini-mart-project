@@ -6,18 +6,40 @@ const DEFAULT_ROLES = [
     { name: 'MANAGER', description: 'Quản lý cửa hàng' },
     { name: 'CASHIER', description: 'Thu ngân' },
 ];
+const DEFAULT_ROLE_PASSWORD = '12456';
 
-async function seedRolesAndUser() {
-    const roleMap = new Map();
+async function seedRolesAndUsers() {
     for (const r of DEFAULT_ROLES) {
-        const record = await prisma.role.upsert({
+        await prisma.role.upsert({
             where: { name: r.name },
             update: {},
             create: r,
-            select: { id: true, name: true },
         });
-        roleMap.set(record.name, record.id);
     }
+
+    const roles = await prisma.role.findMany({
+        select: { id: true, name: true, description: true },
+        orderBy: { id: 'asc' },
+    });
+    const roleMap = new Map(roles.map((r) => [r.name, r.id]));
+
+    const defaultPasswordHash = await bcrypt.hash(DEFAULT_ROLE_PASSWORD, 12);
+    const defaultUsers = roles.map((r) => ({
+        username: r.name,
+        passwordHash: defaultPasswordHash,
+        fullName: r.description || r.name,
+        roleId: r.id,
+    }));
+    const createdDefaults = await prisma.user.createMany({
+        data: defaultUsers,
+        skipDuplicates: true,
+    });
+    console.log(
+        `Created ${createdDefaults.count}/${defaultUsers.length} role seed accounts (${roles.map((r) => r.name).join(', ')})`
+    );
+
+    const hasSeedEnv = process.env.SEED_USERNAME !== undefined || process.env.SEED_PASSWORD !== undefined;
+    if (!hasSeedEnv) return;
 
     const username = process.env.SEED_USERNAME?.trim();
     const password = process.env.SEED_PASSWORD;
@@ -27,7 +49,7 @@ async function seedRolesAndUser() {
         throw new Error('Set SEED_USERNAME (up to 50 characters) and SEED_PASSWORD (up to 72 UTF-8 bytes)');
     }
     if (!roleMap.has(role)) {
-        throw new Error('SEED_ROLE must be ADMIN, MANAGER, or CASHIER');
+        throw new Error(`SEED_ROLE must be one of: ${roles.map((r) => r.name).join(', ')}`);
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -38,7 +60,7 @@ async function seedRolesAndUser() {
     console.log(result.count === 1 ? 'Seed account created' : 'Seed account already exists');
 }
 
-seedRolesAndUser()
+seedRolesAndUsers()
     .catch((error) => {
         console.error(error.message);
         process.exitCode = 1;
