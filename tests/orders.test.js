@@ -132,7 +132,12 @@ test('order details preserve BIGINT IDs and decimal amounts', async () => {
         status: 'COMPLETED',
         subtotal: '12.30',
         discountTotal: '0.00',
+        discountReason: null,
         total: '12.30',
+        refundMethod: null,
+        refundShiftId: null,
+        refundedBy: null,
+        refundedAt: null,
         items: [{
             productId: 1,
             productName: 'Nước suối',
@@ -150,21 +155,37 @@ test('order details preserve BIGINT IDs and decimal amounts', async () => {
     }));
 });
 
-test('POST /api/orders/:id/return refunds a completed order and restores original batches', async () => {
+test('GET /api/orders supports shiftId and status filters', async () => {
+    prisma.order.findMany.mockResolvedValueOnce([]);
+    await get('?shiftId=7&status=REFUNDED', 'MANAGER').expect(200);
+    expect(prisma.order.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { shiftId: 7, status: 'REFUNDED' },
+    }));
+});
+
+test('POST /api/orders/:id/return validates refundMethod, refundShiftId, note, and restores original batches', async () => {
     const post = (path, role = 'MANAGER', body = {}) => {
         const token = jwt.sign({ id: 14, role, tokenUse: 'access' }, process.env.JWT_SECRET);
         return request(app).post('/api/orders' + path).set('Authorization', 'Bearer ' + token).send(body);
     };
 
-    await post('/42/return', 'CASHIER').expect(403);
+    await post('/42/return', 'CASHIER', { note: 'Khách đổi ý', refundMethod: 'BANK' }).expect(403);
+    // Missing note or CASH without refundShiftId
+    await post('/42/return', 'MANAGER', { refundMethod: 'BANK' }).expect(400);
+    await post('/42/return', 'MANAGER', { note: 'Khách đổi ý', refundMethod: 'CASH' }).expect(400);
+
+    // CASH refund with closed/foreign shift rejected
+    prisma.$queryRaw.mockResolvedValueOnce([]);
+    await post('/42/return', 'MANAGER', { note: 'Khách đổi ý', refundMethod: 'CASH', refundShiftId: 9 }).expect(400);
 
     prisma.$queryRaw.mockResolvedValueOnce([]);
-    await post('/42/return').expect(404);
+    await post('/42/return', 'MANAGER', { note: 'Khách đổi ý', refundMethod: 'BANK' }).expect(404);
 
     prisma.$queryRaw.mockResolvedValueOnce([{ id: 42n, status: 'REFUNDED' }]);
-    await post('/42/return').expect(409);
+    await post('/42/return', 'MANAGER', { note: 'Khách đổi ý', refundMethod: 'BANK' }).expect(409);
 
     prisma.$queryRaw
+        .mockResolvedValueOnce([{ id: 9 }])
         .mockResolvedValueOnce([{ id: 42n, status: 'COMPLETED' }])
         .mockResolvedValueOnce([{ id: 10, remaining_qty: 1 }]);
     prisma.stockMovement.findMany.mockResolvedValueOnce([
@@ -174,8 +195,14 @@ test('POST /api/orders/:id/return refunds a completed order and restores origina
     prisma.stockMovement.createMany.mockResolvedValueOnce({ count: 1 });
     prisma.order.update.mockResolvedValueOnce({});
 
-    const res = await post('/42/return', 'MANAGER', { note: 'Khách đổi ý' }).expect(200);
-    expect(res.body).toEqual({ orderId: '42', status: 'REFUNDED', restoredMovements: 1 });
+    const res = await post('/42/return', 'MANAGER', { note: 'Khách đổi ý', refundMethod: 'CASH', refundShiftId: 9 }).expect(200);
+    expect(res.body).toEqual({
+        orderId: '42',
+        status: 'REFUNDED',
+        refundMethod: 'CASH',
+        refundShiftId: 9,
+        restoredMovements: 1,
+    });
     expect(prisma.inventoryBatch.update).toHaveBeenCalledWith({
         where: { id: 10 },
         data: { remainingQty: 3 },
@@ -195,5 +222,14 @@ test('POST /api/orders/:id/return refunds a completed order and restores origina
             createdBy: 14,
         }],
     });
-    expect(prisma.order.update).toHaveBeenCalledWith({ where: { id: 42n }, data: { status: 'REFUNDED' } });
+    expect(prisma.order.update).toHaveBeenCalledWith({
+        where: { id: 42n },
+        data: expect.objectContaining({
+            status: 'REFUNDED',
+            refundMethod: 'CASH',
+            refundShiftId: 9,
+            refundedBy: 14,
+            refundedAt: expect.any(Date),
+        }),
+    });
 });

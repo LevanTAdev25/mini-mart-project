@@ -1,24 +1,24 @@
 {
-  "operation": "POST /api/users",
+  "operation": "POST /api/orders/{id}/return",
   "method": "POST",
-  "path_template": "/api/users",
-  "fingerprint": "1ad64ef6",
-  "case_id": "RaQNpq",
-  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"username\": \"thu_ngan_01\", \"password\": \"[Filtered]\", \"fullName\": \"\\u00a7o\"}' http://127.0.0.1:3099/api/users",
+  "path_template": "/api/orders/{id}/return",
+  "fingerprint": "2e9fd043",
+  "case_id": "YQYg3R",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"refundShiftId\": 2147483646, \"note\": \"\\u00f9\\u00f5\\u0013\\u0081\\u000e\\u00aai\", \"refundMethod\": \"CASH\"}' http://127.0.0.1:3099/api/orders/42/return",
   "sequence": [
     {
       "method": "POST",
-      "url": "http://127.0.0.1:3099/api/users",
-      "url_template": "http://127.0.0.1:3099/api/users",
+      "url": "http://127.0.0.1:3099/api/orders/42/return",
+      "url_template": "http://127.0.0.1:3099/api/orders/{id}/return",
       "headers": {
         "User-Agent": "schemathesis/4.36.4",
         "Accept-Encoding": "gzip, deflate",
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "RaQNpq",
+        "X-Schemathesis-TestCaseId": "YQYg3R",
         "Content-Type": "application/json",
-        "Content-Length": "375"
+        "Content-Length": "102"
       },
       "response": {
         "status_code": 400,
@@ -37,13 +37,13 @@
           "x-xss-protection": "0",
           "access-control-allow-origin": "*",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "68",
-          "etag": "W/\"44-obGK/HAze0BH/pX2HDKtof9Qsi0\"",
-          "date": "Sun, 20 Dec 2026 16:09:24 GMT",
+          "content-length": "89",
+          "etag": "W/\"59-RF8ERFtJXyOLcoMqinzpJwwT1Ew\"",
+          "date": "Tue, 22 Dec 2026 14:17:57 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
-        "body": "{\"message\":\"Th\u00f4ng tin t\u00e0i kho\u1ea3n nh\u00e2n vi\u00ean kh\u00f4ng h\u1ee3p l\u1ec7.\"}"
+        "body": "{\"message\":\"Ca ho\u00e0n ti\u1ec1n kh\u00f4ng m\u1edf ho\u1eb7c kh\u00f4ng thu\u1ed9c t\u00e0i kho\u1ea3n c\u1ee7a b\u1ea1n.\"}"
       },
       "link": null,
       "checks": [
@@ -55,44 +55,52 @@
       ],
       "meta": {
         "generation": {
-          "time": 0.004408900014823303,
+          "time": 9.04000480659306e-05,
           "mode": "positive"
         },
         "components": {
+          "PATH": "positive",
+          "HEADER": "positive",
           "BODY": "positive"
         },
         "phase": {
-          "name": "fuzzing",
+          "name": "coverage",
           "data": {
-            "type": "FuzzingPhaseData",
-            "description": "Positive test case",
+            "type": "CoveragePhaseData",
+            "description": "Object with valid 'refundShiftId' value: Near-boundary number",
             "location": null,
-            "parameter": null,
-            "parameter_location": null,
-            "mutations": []
+            "parameter": "application/json",
+            "parameter_location": "BODY",
+            "scenario": "valid_object"
           }
         },
-        "pool_draws": [
-          {
-            "location": "body",
-            "parameter_name": "username",
-            "resource_name": "User",
-            "resource_field": "username",
-            "source_operation": "POST /api/users",
-            "source_status": 201,
-            "source_identity": null,
-            "source_input": true,
-            "source_query": null
-          }
+        "pool_draws": [],
+        "pool_misses": [
+          [
+            "path",
+            "id"
+          ],
+          [
+            "body",
+            "refundShiftId"
+          ]
         ],
-        "pool_misses": [],
         "semantic_draws": [],
         "dictionary_draws": [],
         "constants_draws": [],
-        "raw_containers": {}
+        "raw_containers": {
+          "PATH": {
+            "id": "42"
+          },
+          "HEADER": {
+            "Authorization": "[Filtered]"
+          }
+        }
       },
-      "path": "/api/users",
-      "path_parameters": {},
+      "path": "/api/orders/{id}/return",
+      "path_parameters": {
+        "id": "42"
+      },
       "query": {},
       "case_headers": {
         "Authorization": "[Filtered]"
@@ -101,19 +109,19 @@
       "case_body": {
         "encoding": "json",
         "value": {
-          "username": "thu_ngan_01",
-          "password": "[Filtered]",
-          "fullName": "\u00a7o"
+          "refundShiftId": 2147483646,
+          "note": "\u00f9\u00f5\u0013\u0081\u000e\u00aai",
+          "refundMethod": "CASH"
         }
       },
       "media_type": "application/json",
       "parent_index": null,
       "auth_identity": null,
-      "operation": "POST /api/users",
+      "operation": "POST /api/orders/{id}/return",
       "sent_by_check": false
     }
   ],
   "aliases": [
-    "iRAJTk"
+    "IpUbiO"
   ]
 }

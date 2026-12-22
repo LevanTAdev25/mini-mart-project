@@ -30,7 +30,7 @@ const adjustInput = z.strictObject({
     batchId: positiveInt,
     type: z.enum(['STOCKTAKE_ADJUST', 'DAMAGED', 'EXPIRED_WRITEOFF']),
     qtyChange: z.number().int().min(-2147483647).max(2147483647).refine((v) => v !== 0),
-    note: z.string().trim().max(500).refine(noNul).optional(),
+    note: z.string().trim().min(3).max(500).refine(noNul),
 }).refine(({ type, qtyChange }) => type === 'STOCKTAKE_ADJUST' || qtyChange < 0);
 
 const movementsQuery = z.strictObject({

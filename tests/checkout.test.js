@@ -40,6 +40,7 @@ beforeEach(() => {
         order: {
             findFirst: jest.fn().mockResolvedValue(null),
             create: jest.fn().mockResolvedValue({ id: 42n }),
+            aggregate: jest.fn().mockResolvedValue({ _sum: { total: '0.00' } }),
         },
         productUnit: {
             findMany: jest.fn().mockResolvedValue([
@@ -134,13 +135,45 @@ test('shift closes without a variance when decimal cash totals match', async () 
     });
 });
 
-test('checkout applies discountAmount and rejects discount exceeding subtotal', async () => {
-    const discounted = { ...request, discountAmount: 0.05, payments: [{ method: 'CASH', amount: 0.25 }] };
+test('checkout applies discountAmount for manager with reason and blocks cashier over cap', async () => {
+    const tooMuch = { ...request, discountAmount: 0.31, discountReason: 'Khuyến mãi', payments: [{ method: 'CASH', amount: 0 }] };
+    await expect(checkout({ ...tooMuch, actorRole: 'MANAGER' })).rejects.toMatchObject({ status: 400 });
+
+    // Default cashier cap is 0%
+    const cashierDiscount = { ...request, actorRole: 'CASHIER', discountAmount: 0.05, discountReason: 'Tự giảm', payments: [{ method: 'CASH', amount: 0.25 }] };
+    await expect(checkout(cashierDiscount)).rejects.toMatchObject({ status: 403 });
+
+    // Manager without reason rejected
+    const missingReason = { ...request, actorRole: 'MANAGER', discountAmount: 0.05, payments: [{ method: 'CASH', amount: 0.25 }] };
+    await expect(checkout(missingReason)).rejects.toMatchObject({ status: 400 });
+
+    // Manager with reason succeeds
+    const discounted = { ...request, actorRole: 'MANAGER', discountAmount: 0.05, discountReason: 'Khách VIP', payments: [{ method: 'CASH', amount: 0.25 }] };
     await expect(checkout(discounted)).resolves.toMatchObject({ orderId: '42', total: 0.25 });
     expect(tx.order.create).toHaveBeenCalledWith(expect.objectContaining({
-        data: expect.objectContaining({ subtotal: '0.30', discountTotal: '0.05', total: '0.25' }),
+        data: expect.objectContaining({ subtotal: '0.30', discountTotal: '0.05', discountReason: 'Khách VIP', total: '0.25' }),
     }));
+});
 
-    const tooMuch = { ...request, discountAmount: 0.31, payments: [{ method: 'CASH', amount: 0 }] };
-    await expect(checkout(tooMuch)).rejects.toMatchObject({ status: 400 });
+test('checkout allows empty payments for 0đ order and rejects non-empty payments for 0đ order', async () => {
+    const free = { ...request, actorRole: 'MANAGER', discountAmount: 0.3, discountReason: 'Tặng khách', payments: [] };
+    await expect(checkout(free)).resolves.toMatchObject({ orderId: '42', total: 0 });
+
+    const invalidFree = { ...request, actorRole: 'MANAGER', discountAmount: 0.3, discountReason: 'Tặng khách', payments: [{ method: 'CASH', amount: 0.01 }] };
+    await expect(checkout(invalidFree)).rejects.toMatchObject({ status: 400 });
+});
+
+test('closeShift subtracts cash refunds paid from the shift without double counting', async () => {
+    // Opening 0.10 + cashIn 0.20 (COMPLETED + REFUNDED) - cashOut 0.05 (refunded in this shift) = 0.25
+    tx.order.aggregate.mockResolvedValueOnce({ _sum: { total: '0.05' } });
+    await expect(closeShift({ cashierId: 2, shiftId: 5, actualCash: 0.25 }))
+        .resolves.toEqual({ expected: 0.25, actual: 0.25, variance: 0 });
+    expect(tx.payment.aggregate).toHaveBeenCalledWith({
+        _sum: { amount: true },
+        where: { method: 'CASH', order: { shiftId: 5, status: { in: ['COMPLETED', 'REFUNDED'] } } },
+    });
+    expect(tx.order.aggregate).toHaveBeenCalledWith({
+        _sum: { total: true },
+        where: { status: 'REFUNDED', refundMethod: 'CASH', refundShiftId: 5 },
+    });
 });

@@ -65,19 +65,26 @@ test('GET /api/inventory/low-stock returns active products at or below threshold
     expect(strings.join('?')).toContain('HAVING COALESCE(SUM(b.remaining_qty), 0) <= p.min_stock_threshold');
 });
 
-test('POST /api/inventory/adjust validates direction, prevents negative stock, and writes EXPIRED on zero write-off', async () => {
+test('POST /api/inventory/adjust requires note, validates direction, blocks expired increments, and writes EXPIRED on zero write-off', async () => {
     await request(app).post('/api/inventory/adjust').set('Authorization', authHeader())
-        .send({ batchId: 10, type: 'DAMAGED', qtyChange: 2 }).expect(400);
+        .send({ batchId: 10, type: 'DAMAGED', qtyChange: -1 }).expect(400);
 
-    prisma.$queryRaw.mockResolvedValueOnce([{ id: 10, product_id: 1, remaining_qty: 2, import_price: '8000.00', status: 'ACTIVE' }]);
     await request(app).post('/api/inventory/adjust').set('Authorization', authHeader())
-        .send({ batchId: 10, type: 'DAMAGED', qtyChange: -3 }).expect(400);
+        .send({ batchId: 10, type: 'DAMAGED', qtyChange: 2, note: 'Kiểm kê sai' }).expect(400);
 
-    prisma.$queryRaw.mockResolvedValueOnce([{ id: 10, product_id: 1, remaining_qty: 10000, import_price: '8000.00', status: 'ACTIVE' }]);
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: 10, product_id: 1, remaining_qty: 2, import_price: '8000.00', status: 'EXPIRED', expiry_date: '2026-01-01' }]);
     await request(app).post('/api/inventory/adjust').set('Authorization', authHeader())
-        .send({ batchId: 10, type: 'STOCKTAKE_ADJUST', qtyChange: 2147483646 }).expect(400);
+        .send({ batchId: 10, type: 'STOCKTAKE_ADJUST', qtyChange: 1, note: 'Kiểm kê dư' }).expect(400);
 
-    prisma.$queryRaw.mockResolvedValueOnce([{ id: 10, product_id: 1, remaining_qty: 5, import_price: '8000.00', status: 'ACTIVE' }]);
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: 10, product_id: 1, remaining_qty: 2, import_price: '8000.00', status: 'ACTIVE', expiry_date: null }]);
+    await request(app).post('/api/inventory/adjust').set('Authorization', authHeader())
+        .send({ batchId: 10, type: 'DAMAGED', qtyChange: -3, note: 'Hàng hỏng' }).expect(400);
+
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: 10, product_id: 1, remaining_qty: 10000, import_price: '8000.00', status: 'ACTIVE', expiry_date: null }]);
+    await request(app).post('/api/inventory/adjust').set('Authorization', authHeader())
+        .send({ batchId: 10, type: 'STOCKTAKE_ADJUST', qtyChange: 2147483646, note: 'Kiểm kê dư' }).expect(400);
+
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: 10, product_id: 1, remaining_qty: 5, import_price: '8000.00', status: 'ACTIVE', expiry_date: null }]);
     prisma.inventoryBatch.update.mockResolvedValueOnce({});
     prisma.stockMovement.create.mockResolvedValueOnce({});
     const ok = await request(app).post('/api/inventory/adjust').set('Authorization', authHeader())
@@ -86,6 +93,28 @@ test('POST /api/inventory/adjust validates direction, prevents negative stock, a
     expect(prisma.inventoryBatch.update).toHaveBeenCalledWith({
         where: { id: 10 },
         data: { remainingQty: 0, status: 'EXPIRED' },
+    });
+});
+
+test('POST /api/inventory/import rejects expired date, handles duplicate batchCode, and stores unitCost', async () => {
+    await request(app).post('/api/inventory/import').set('Authorization', authHeader())
+        .send({ productId: 1, batchCode: 'LO-OLD', importPrice: 5000, expDate: '2020-01-01', qty: 5 })
+        .expect(400);
+
+    prisma.product.findFirst.mockResolvedValueOnce({ id: 1 });
+    prisma.inventoryBatch.create.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }));
+    await request(app).post('/api/inventory/import').set('Authorization', authHeader())
+        .send({ productId: 1, batchCode: 'LO-DUP', importPrice: 5000, expDate: '2099-01-01', qty: 5 })
+        .expect(409);
+
+    prisma.product.findFirst.mockResolvedValueOnce({ id: 1 });
+    prisma.inventoryBatch.create.mockResolvedValueOnce({ id: 77 });
+    prisma.stockMovement.create.mockResolvedValueOnce({});
+    await request(app).post('/api/inventory/import').set('Authorization', authHeader())
+        .send({ productId: 1, batchCode: 'LO-OK', importPrice: 5000, expDate: '2099-01-01', qty: 10 })
+        .expect(201, { batchId: 77 });
+    expect(prisma.stockMovement.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ type: 'IMPORT', unitCost: '5000.00', batchId: 77 }),
     });
 });
 

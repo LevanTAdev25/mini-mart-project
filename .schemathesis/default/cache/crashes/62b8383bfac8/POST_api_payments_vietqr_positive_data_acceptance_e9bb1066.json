@@ -1,24 +1,24 @@
 {
-  "operation": "PATCH /api/users/{id}",
-  "method": "PATCH",
-  "path_template": "/api/users/{id}",
-  "fingerprint": "540e252b",
-  "case_id": "tTNbow",
-  "code_sample": "curl -X PATCH -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"fullName\": \"0\", \"isActive\": false, \"role\": \"CASHIER\"}' http://127.0.0.1:3099/api/users/1",
+  "operation": "POST /api/payments/vietqr",
+  "method": "POST",
+  "path_template": "/api/payments/vietqr",
+  "fingerprint": "e9bb1066",
+  "case_id": "3tZMMj",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"shiftId\": 1, \"items\": [{\"unit_id\": 3, \"qty\": 2}], \"payments\": [{\"method\": \"BANK\", \"amount\": 20000}]}' http://127.0.0.1:3099/api/payments/vietqr",
   "sequence": [
     {
-      "method": "PATCH",
-      "url": "http://127.0.0.1:3099/api/users/1",
-      "url_template": "http://127.0.0.1:3099/api/users/{id}",
+      "method": "POST",
+      "url": "http://127.0.0.1:3099/api/payments/vietqr",
+      "url_template": "http://127.0.0.1:3099/api/payments/vietqr",
       "headers": {
         "User-Agent": "schemathesis/4.36.4",
         "Accept-Encoding": "gzip, deflate",
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "tTNbow",
+        "X-Schemathesis-TestCaseId": "3tZMMj",
         "Content-Type": "application/json",
-        "Content-Length": "55"
+        "Content-Length": "102"
       },
       "response": {
         "status_code": 400,
@@ -37,13 +37,13 @@
           "x-xss-protection": "0",
           "access-control-allow-origin": "*",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "85",
-          "etag": "W/\"55-vU+fyTETj86gBd+4wrSFpWH7oi0\"",
-          "date": "Sun, 20 Dec 2026 16:09:11 GMT",
+          "content-length": "81",
+          "etag": "W/\"51-+h/ro9paXOhAdt1mzDTXX1kMxEY\"",
+          "date": "Tue, 22 Dec 2026 14:17:44 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
-        "body": "{\"message\":\"Kh\u00f4ng th\u1ec3 t\u1ef1 kh\u00f3a ho\u1eb7c thay \u0111\u1ed5i vai tr\u00f2 c\u1ee7a ch\u00ednh m\u00ecnh.\"}"
+        "body": "{\"message\":\"Ca n\u00e0y kh\u00f4ng m\u1edf ho\u1eb7c kh\u00f4ng thu\u1ed9c t\u00e0i kho\u1ea3n c\u1ee7a b\u1ea1n.\"}"
       },
       "link": null,
       "checks": [
@@ -55,23 +55,19 @@
       ],
       "meta": {
         "generation": {
-          "time": 1.4399993233382702e-05,
+          "time": 0.06806300004245713,
           "mode": "positive"
         },
-        "components": {
-          "PATH": "positive",
-          "HEADER": "positive",
-          "BODY": "positive"
-        },
+        "components": {},
         "phase": {
-          "name": "coverage",
+          "name": "examples",
           "data": {
-            "type": "CoveragePhaseData",
-            "description": "Minimum value",
+            "type": "ExamplesPhaseData",
+            "description": "Positive test case",
             "location": null,
-            "parameter": "id",
-            "parameter_location": "PATH",
-            "scenario": "minimum_value"
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": []
           }
         },
         "pool_draws": [],
@@ -79,19 +75,10 @@
         "semantic_draws": [],
         "dictionary_draws": [],
         "constants_draws": [],
-        "raw_containers": {
-          "PATH": {
-            "id": 1
-          },
-          "HEADER": {
-            "Authorization": "[Filtered]"
-          }
-        }
+        "raw_containers": {}
       },
-      "path": "/api/users/{id}",
-      "path_parameters": {
-        "id": "1"
-      },
+      "path": "/api/payments/vietqr",
+      "path_parameters": {},
       "query": {},
       "case_headers": {
         "Authorization": "[Filtered]"
@@ -100,19 +87,29 @@
       "case_body": {
         "encoding": "json",
         "value": {
-          "fullName": "0",
-          "isActive": false,
-          "role": "CASHIER"
+          "shiftId": 1,
+          "items": [
+            {
+              "unit_id": 3,
+              "qty": 2
+            }
+          ],
+          "payments": [
+            {
+              "method": "BANK",
+              "amount": 20000
+            }
+          ]
         }
       },
       "media_type": "application/json",
       "parent_index": null,
       "auth_identity": null,
-      "operation": "PATCH /api/users/{id}",
+      "operation": "POST /api/payments/vietqr",
       "sent_by_check": false
     }
   ],
   "aliases": [
-    "sfk5LE"
+    "MF83IU"
   ]
 }

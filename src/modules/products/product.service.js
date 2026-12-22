@@ -20,14 +20,23 @@ function isCatalogConflict(error) {
     return fields.some((f) => ['sku', 'barcode', 'products_sku_key', 'product_units_barcode_key'].includes(f));
 }
 
-async function listProducts(isActive) {
-    const products = await cached('catalog', `products:list:${isActive}`, CATALOG_TTL, async () => {
+async function listProducts({ isActive = true, search, page = 1, pageSize = 20 } = {}) {
+    const loadPage = async () => {
+        const where = { isActive };
+        if (search) {
+            where.OR = [
+                { name: { contains: search, mode: 'insensitive' } },
+                { sku: { contains: search, mode: 'insensitive' } },
+            ];
+        }
         const rows = await prisma.product.findMany({
-            where: { isActive },
+            where,
             orderBy: { id: 'asc' },
+            skip: (page - 1) * pageSize,
+            take: pageSize + 1,
             include: { units: { orderBy: { id: 'asc' } } },
         });
-        return rows.map((product) => ({
+        const items = rows.slice(0, pageSize).map((product) => ({
             id: product.id,
             sku: product.sku,
             name: product.name,
@@ -35,7 +44,12 @@ async function listProducts(isActive) {
             min_stock_threshold: product.minStockThreshold ?? 0,
             units: product.units.map(formatUnit),
         }));
-    });
+        return { items, hasMore: rows.length > pageSize };
+    };
+
+    const { items: products, hasMore } = search
+        ? await loadPage()
+        : await cached('catalog', `products:list:${isActive}:${page}:${pageSize}`, CATALOG_TTL, loadPage);
 
     const stockRows = products.length > 0
         ? await prisma.inventoryBatch.groupBy({
@@ -45,10 +59,15 @@ async function listProducts(isActive) {
         })
         : [];
     const stockByProduct = new Map(stockRows.map((row) => [row.productId, row._sum.remainingQty ?? 0]));
-    return products.map((product) => ({
-        ...product,
-        available_base_qty: stockByProduct.get(product.id) ?? 0,
-    }));
+    return {
+        rows: products.map((product) => ({
+            ...product,
+            available_base_qty: stockByProduct.get(product.id) ?? 0,
+        })),
+        page,
+        pageSize,
+        hasMore,
+    };
 }
 
 async function createProduct({ sku, name, base_unit, min_stock_threshold = 0, units }) {

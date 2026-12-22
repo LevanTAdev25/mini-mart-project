@@ -3,7 +3,7 @@
   "method": "POST",
   "path_template": "/api/shifts/close",
   "fingerprint": "95605ee5",
-  "case_id": "px3coY",
+  "case_id": "zEUQOV",
   "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"shiftId\": 1, \"actualCash\": 100000, \"note\": \"Ki\\u1ec3m k\\u00ea cu\\u1ed1i ca\"}' http://127.0.0.1:3099/api/shifts/close",
   "sequence": [
     {
@@ -16,7 +16,7 @@
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "px3coY",
+        "X-Schemathesis-TestCaseId": "zEUQOV",
         "Content-Type": "application/json",
         "Content-Length": "78"
       },
@@ -39,7 +39,7 @@
           "content-type": "application/json; charset=utf-8",
           "content-length": "81",
           "etag": "W/\"51-+h/ro9paXOhAdt1mzDTXX1kMxEY\"",
-          "date": "Sun, 20 Dec 2026 16:09:00 GMT",
+          "date": "Tue, 22 Dec 2026 14:17:43 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
@@ -55,7 +55,7 @@
       ],
       "meta": {
         "generation": {
-          "time": 0.00030220000189729035,
+          "time": 0.0008088999893516302,
           "mode": "positive"
         },
         "components": {},
@@ -100,6 +100,8 @@
     }
   ],
   "aliases": [
-    "ORIFdG"
+    "ORIFdG",
+    "px3coY",
+    "ss0gc4"
   ]
 }
