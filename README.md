@@ -27,6 +27,15 @@ REST API (Express 5 + Prisma + PostgreSQL + Redis/BullMQ) cho quản lý tài kh
    # CORS (tùy chọn, phân tách bằng dấu phẩy; để trống sẽ mở cho dev)
    # CORS_ORIGIN=http://localhost:5173
 
+   # VietQR (BANK) + SePay Webhook
+   # VIETQR_BANK_ID=VCB
+   # VIETQR_ACCOUNT_NO=0123456789
+   # VIETQR_ACCOUNT_NAME=MINI MART
+   # VIETQR_TEMPLATE=compact2
+   # VIETQR_CODE_PREFIX=MM
+   # VIETQR_EXPIRES_MINUTES=15
+   # VIETQR_WEBHOOK_SECRET=thay_bang_api_key_sepay
+
    # Seed accounts (tùy chọn; mặc định admin / 123456 chỉ dùng cho dev)
    SEED_ADMIN_USERNAME=admin
    SEED_ADMIN_PASSWORD=thay_mat_khau_manh
@@ -66,7 +75,7 @@ REST API (Express 5 + Prisma + PostgreSQL + Redis/BullMQ) cho quản lý tài kh
 ## Redis & Kiểm thử
 
 - **Redis** được dùng cho:
-  - **BullMQ jobs** chạy định kỳ hằng ngày: kiểm tra & hủy lô hết hạn (`expiryWorker.js`, 01:00) và dọn refresh token hết hạn (`tokenCleanupWorker.js`, 03:00).
+  - **BullMQ jobs** chạy định kỳ: kiểm tra & hủy lô hết hạn (`expiryWorker.js`, 01:00 hằng ngày), dọn refresh token hết hạn (`tokenCleanupWorker.js`, 03:00 hằng ngày) và tự hủy & hoàn kho đơn VietQR quá hạn (`vietqrExpiryWorker.js`, mỗi phút).
   - **Cache fail-open** (`src/config/cache.js`): metadata sản phẩm/barcode (`600s`, tách khỏi tồn kho live), cảnh báo tồn thấp (`60s`) và các báo cáo (`900s` quá khứ / `120s` hôm nay & định giá tồn kho). Nếu Redis tắt, API tự fallback về PostgreSQL.
 - Chạy toàn bộ unit test:
 

@@ -3,8 +3,8 @@
   "method": "POST",
   "path_template": "/api/pos/checkout",
   "fingerprint": "bdbf8d51",
-  "case_id": "xrQaLY",
-  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"items\": [{\"qty\": 1, \"unit_id\": 1}], \"payments\": [{\"amount\": 0.0, \"method\": \"BANK\"}], \"shiftId\": 1}' http://127.0.0.1:3099/api/pos/checkout",
+  "case_id": "5gGXru",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"shiftId\": 1, \"items\": [{\"unit_id\": 3, \"qty\": 2}], \"payments\": [{\"method\": \"CASH\", \"amount\": 20000}]}' http://127.0.0.1:3099/api/pos/checkout",
   "sequence": [
     {
       "method": "POST",
@@ -16,9 +16,9 @@
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "xrQaLY",
+        "X-Schemathesis-TestCaseId": "5gGXru",
         "Content-Type": "application/json",
-        "Content-Length": "100"
+        "Content-Length": "102"
       },
       "response": {
         "status_code": 400,
@@ -37,13 +37,13 @@
           "x-xss-protection": "0",
           "access-control-allow-origin": "*",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "85",
-          "etag": "W/\"55-TeD6fwWe49SCvQMTxhCT6cRHPP8\"",
-          "date": "Sun, 20 Dec 2026 16:10:16 GMT",
+          "content-length": "81",
+          "etag": "W/\"51-+h/ro9paXOhAdt1mzDTXX1kMxEY\"",
+          "date": "Tue, 22 Dec 2026 14:17:44 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
-        "body": "{\"message\":\"T\u1ed5ng s\u1ed1 ti\u1ec1n thanh to\u00e1n ph\u1ea3i b\u1eb1ng t\u1ed5ng ti\u1ec1n \u0111\u01a1n h\u00e0ng.\"}"
+        "body": "{\"message\":\"Ca n\u00e0y kh\u00f4ng m\u1edf ho\u1eb7c kh\u00f4ng thu\u1ed9c t\u00e0i kho\u1ea3n c\u1ee7a b\u1ea1n.\"}"
       },
       "link": null,
       "checks": [
@@ -55,16 +55,14 @@
       ],
       "meta": {
         "generation": {
-          "time": 0.001713500008918345,
+          "time": 0.0012303999974392354,
           "mode": "positive"
         },
-        "components": {
-          "BODY": "positive"
-        },
+        "components": {},
         "phase": {
-          "name": "fuzzing",
+          "name": "examples",
           "data": {
-            "type": "FuzzingPhaseData",
+            "type": "ExamplesPhaseData",
             "description": "Positive test case",
             "location": null,
             "parameter": null,
@@ -89,19 +87,19 @@
       "case_body": {
         "encoding": "json",
         "value": {
+          "shiftId": 1,
           "items": [
             {
-              "qty": 1,
-              "unit_id": 1
+              "unit_id": 3,
+              "qty": 2
             }
           ],
           "payments": [
             {
-              "amount": 0.0,
-              "method": "BANK"
+              "method": "CASH",
+              "amount": 20000
             }
-          ],
-          "shiftId": 1
+          ]
         }
       },
       "media_type": "application/json",
@@ -112,6 +110,8 @@
     }
   ],
   "aliases": [
-    "Kh0oP8"
+    "Kh0oP8",
+    "xrQaLY",
+    "BoA0Pn"
   ]
 }

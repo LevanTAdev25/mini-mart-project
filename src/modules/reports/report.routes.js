@@ -28,6 +28,10 @@ const topProductsQuery = z.strictObject({
     sortBy: z.enum(['revenue', 'qty']).default('revenue'),
 }).refine(({ from, to }) => !from || !to || from <= to);
 
+const valuationQuery = z.strictObject({
+    includeInactive: z.enum(['true', 'false']).default('false'),
+});
+
 router.use(auth, authorize('ADMIN', 'MANAGER'));
 
 router.get('/sales', async (req, res) => {
@@ -55,7 +59,10 @@ router.get('/top-products', async (req, res) => {
 });
 
 router.get('/inventory-valuation', async (req, res) => {
-    res.json(await getInventoryValuation());
+    const input = valuationQuery.safeParse(req.query);
+    if (!input.success) return res.status(400).json({ message: 'Bộ lọc định giá tồn kho không hợp lệ.' });
+
+    res.json(await getInventoryValuation({ includeInactive: input.data.includeInactive === 'true' }));
 });
 
 module.exports = router;

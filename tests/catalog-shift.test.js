@@ -3,7 +3,8 @@ jest.mock('../src/config/prisma', () => ({
     product: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
     productUnit: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
     inventoryBatch: { groupBy: jest.fn(), aggregate: jest.fn() },
-    shift: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn() },
+    shift: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
+    order: { aggregate: jest.fn(), findFirst: jest.fn() },
     payment: { aggregate: jest.fn() },
 }));
 
@@ -72,6 +73,16 @@ test('POST /api/products rejects NUL bytes with 400 before hitting Prisma', asyn
     };
     await request(app).post('/api/products')
         .set('Authorization', authorization('MANAGER')).send(bad).expect(400);
+    expect(prisma.product.create).not.toHaveBeenCalled();
+});
+
+test('POST /api/products requires at least one unit with conversion_rate = 1', async () => {
+    const noBase = {
+        ...product,
+        units: [{ unit_name: 'pack', conversion_rate: 6, price: 55000 }],
+    };
+    await request(app).post('/api/products')
+        .set('Authorization', authorization('MANAGER')).send(noBase).expect(400);
     expect(prisma.product.create).not.toHaveBeenCalled();
 });
 
@@ -186,13 +197,39 @@ test('the catalog returns available stock for products, including those out of s
     ]);
 
     const response = await request(app).get('/api/products').set('Authorization', authorization('CASHIER')).expect(200);
-    expect(response.body.map((p) => ({ id: p.id, available_base_qty: p.available_base_qty, rates: p.units.map((u) => u.conversion_rate) })))
+    expect(response.body).toMatchObject({ page: 1, pageSize: 20, hasMore: false });
+    expect(response.body.rows.map((p) => ({ id: p.id, available_base_qty: p.available_base_qty, rates: p.units.map((u) => u.conversion_rate) })))
         .toEqual([
             { id: 3, available_base_qty: 12, rates: [1, 6] },
             { id: 4, available_base_qty: 0, rates: [1] },
         ]);
     expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
         where: { isActive: true },
+        skip: 0,
+        take: 21,
+    }));
+});
+
+test('GET /api/products supports search and pagination', async () => {
+    prisma.product.findMany.mockResolvedValueOnce([
+        { id: 3, sku: 'W1', name: 'Water', baseUnit: 'bottle', minStockThreshold: 0, units: [] },
+        { id: 4, sku: 'W2', name: 'Water Gas', baseUnit: 'bottle', minStockThreshold: 0, units: [] },
+    ]);
+    prisma.inventoryBatch.groupBy.mockResolvedValueOnce([]);
+    const response = await request(app).get('/api/products?search=water&page=2&pageSize=1')
+        .set('Authorization', authorization('CASHIER')).expect(200);
+    expect(response.body).toMatchObject({ page: 2, pageSize: 1, hasMore: true });
+    expect(response.body.rows).toHaveLength(1);
+    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: {
+            isActive: true,
+            OR: [
+                { name: { contains: 'water', mode: 'insensitive' } },
+                { sku: { contains: 'water', mode: 'insensitive' } },
+            ],
+        },
+        skip: 1,
+        take: 2,
     }));
 });
 
@@ -226,6 +263,7 @@ test('the current shift lookup uses the ID of the signed-in cashier', async () =
         .mockResolvedValueOnce({ id: 7, openingCash: '2000.00', openedAt })
         .mockResolvedValueOnce(null);
     prisma.payment.aggregate.mockResolvedValueOnce({ _sum: { amount: null } });
+    prisma.order.aggregate.mockResolvedValueOnce({ _sum: { total: null } });
 
     const path = '/api/shifts/current?cashierId=99';
     const authorizationHeader = authorization('CASHIER');
@@ -248,9 +286,14 @@ test.each([
     const openedAt = '2026-12-08T02:00:00.000Z';
     prisma.shift.findFirst.mockResolvedValueOnce({ id: 7, openingCash: '100000.00', openedAt });
     prisma.payment.aggregate.mockResolvedValueOnce({ _sum: { amount: cashRevenue } });
+    prisma.order.aggregate.mockResolvedValueOnce({ _sum: { total: '0.00' } });
 
     const tx = {
         $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 7, opening_cash: '100000.00' }]),
+        order: {
+            findFirst: jest.fn().mockResolvedValueOnce(null),
+            aggregate: jest.fn().mockResolvedValueOnce({ _sum: { total: '0.00' } }),
+        },
         payment: { aggregate: jest.fn().mockResolvedValueOnce({ _sum: { amount: cashRevenue } }) },
         shift: { update: jest.fn().mockResolvedValueOnce({}) },
     };
@@ -263,9 +306,38 @@ test.each([
         .send({ shiftId: 7, actualCash: expectedCash })
         .expect(200, { expected: expectedCash, actual: expectedCash, variance: 0 });
 
-    const cashWhere = { method: 'CASH', order: { shiftId: 7, status: 'COMPLETED' } };
+    const cashWhere = { method: 'CASH', order: { shiftId: 7, status: { in: ['COMPLETED', 'REFUNDED'] } } };
     expect(prisma.payment.aggregate).toHaveBeenCalledWith({ _sum: { amount: true }, where: cashWhere });
     expect(tx.payment.aggregate).toHaveBeenCalledWith({ _sum: { amount: true }, where: cashWhere });
+});
+
+test('ADMIN cannot open, close, or read current shift but can force-close an open shift', async () => {
+    const admin = authorization('ADMIN');
+    await request(app).get('/api/shifts/current').set('Authorization', admin).expect(403);
+    await request(app).post('/api/shifts/open').set('Authorization', admin).send({ openingCash: 0 }).expect(403);
+    await request(app).post('/api/shifts/close').set('Authorization', admin).send({ shiftId: 7, actualCash: 0 }).expect(403);
+
+    // force-close requires note
+    await request(app).post('/api/shifts/7/force-close').set('Authorization', admin)
+        .send({ actualCash: 100000 }).expect(400);
+
+    const tx = {
+        $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 7, opening_cash: '100000.00' }]),
+        order: {
+            findFirst: jest.fn().mockResolvedValueOnce(null),
+            aggregate: jest.fn().mockResolvedValueOnce({ _sum: { total: '0.00' } }),
+        },
+        payment: { aggregate: jest.fn().mockResolvedValueOnce({ _sum: { amount: '0.00' } }) },
+        shift: { update: jest.fn().mockResolvedValueOnce({}) },
+    };
+    prisma.$transaction.mockImplementationOnce((fn) => fn(tx));
+    const res = await request(app).post('/api/shifts/7/force-close').set('Authorization', admin)
+        .send({ actualCash: 100000, note: 'Thu ngân nghỉ đột xuất' }).expect(200);
+    expect(res.body).toEqual({ shiftId: 7, expected: 100000, actual: 100000, variance: 0, status: 'CLOSED', closedBy: 14 });
+    expect(tx.shift.update).toHaveBeenCalledWith({
+        where: { id: 7 },
+        data: expect.objectContaining({ closedBy: 14, note: 'Thu ngân nghỉ đột xuất', status: 'CLOSED' }),
+    });
 });
 
 test('cashier history defaults to all statuses and only their own shifts', async () => {
@@ -281,6 +353,7 @@ test('cashier history defaults to all statuses and only their own shifts', async
             rows: [{
                 shiftId: 7, cashierId: 14, cashierUsername: 'cashier', status: 'OPEN', openingCash: '100000.00',
                 expected: null, actual: null, variance: null, note: null, openedAt, closedAt: null,
+                closedBy: null, approvedBy: null, approvedAt: null, approvalNote: null,
             }],
             page: 1, pageSize: 20, hasMore: false,
         });
@@ -340,13 +413,12 @@ test.each(['status=UNKNOWN', 'page=0', 'pageSize=101', 'cashierId=0'])('shift hi
     expect(prisma.shift.findMany).not.toHaveBeenCalled();
 });
 
-test('a manager can review cash discrepancies and approve a pending shift', async () => {
+test('a manager can review cash discrepancies and approve another cashier shift, not their own', async () => {
     const closedAt = '2026-12-08T10:00:00.000Z';
     prisma.shift.findMany.mockResolvedValueOnce([{
         id: 7, cashierId: 3, cashier: { username: 'cashier' }, expectedCash: '120000.00',
         actualCash: '110000.00', variance: '-10000.00', note: 'Cash short at closing', closedAt,
     }]);
-    prisma.shift.updateMany.mockResolvedValueOnce({ count: 1 });
     const manager = authorization('MANAGER');
 
     const list = await request(app).get('/api/shifts/pending').set('Authorization', manager).expect(200);
@@ -358,12 +430,32 @@ test('a manager can review cash discrepancies and approve a pending shift', asyn
         where: { status: 'PENDING_APPROVAL' },
     }));
 
+    // Self-approval blocked with 403
+    const selfTx = {
+        shift: {
+            findUnique: jest.fn().mockResolvedValueOnce({ id: 7, cashierId: 14, status: 'PENDING_APPROVAL' }),
+            update: jest.fn(),
+        },
+    };
+    prisma.$transaction.mockImplementationOnce((fn) => fn(selfTx));
+    await request(app).post('/api/shifts/approve')
+        .set('Authorization', manager).send({ shiftId: 7 }).expect(403);
+    expect(selfTx.shift.update).not.toHaveBeenCalled();
+
+    // Approving another user's shift records approver audit fields
+    const okTx = {
+        shift: {
+            findUnique: jest.fn().mockResolvedValueOnce({ id: 7, cashierId: 3, status: 'PENDING_APPROVAL' }),
+            update: jest.fn().mockResolvedValueOnce({}),
+        },
+    };
+    prisma.$transaction.mockImplementationOnce((fn) => fn(okTx));
     const approval = await request(app).post('/api/shifts/approve')
-        .set('Authorization', manager).send({ shiftId: 7 }).expect(200);
-    expect(approval.body).toEqual({ shiftId: 7, status: 'CLOSED' });
-    expect(prisma.shift.updateMany).toHaveBeenCalledWith({
-        where: { id: 7, status: 'PENDING_APPROVAL' },
-        data: { status: 'CLOSED' },
+        .set('Authorization', manager).send({ shiftId: 7, note: 'Đã kiểm đếm' }).expect(200);
+    expect(approval.body).toMatchObject({ shiftId: 7, status: 'CLOSED', approvedBy: 14, approvalNote: 'Đã kiểm đếm' });
+    expect(okTx.shift.update).toHaveBeenCalledWith({
+        where: { id: 7 },
+        data: expect.objectContaining({ status: 'CLOSED', approvedBy: 14, approvalNote: 'Đã kiểm đếm' }),
     });
 });
 
@@ -372,27 +464,38 @@ test('CASHIER cannot view or approve pending shifts, while ADMIN can', async () 
     await request(app).get('/api/shifts/pending').set('Authorization', cashier).expect(403);
     await request(app).post('/api/shifts/approve').set('Authorization', cashier).send({ shiftId: 7 }).expect(403);
     expect(prisma.shift.findMany).not.toHaveBeenCalled();
-    expect(prisma.shift.updateMany).not.toHaveBeenCalled();
 
     const admin = authorization('ADMIN');
     prisma.shift.findMany.mockResolvedValueOnce([]);
-    prisma.shift.updateMany.mockResolvedValueOnce({ count: 1 });
+    const okTx = {
+        shift: {
+            findUnique: jest.fn().mockResolvedValueOnce({ id: 7, cashierId: 3, status: 'PENDING_APPROVAL' }),
+            update: jest.fn().mockResolvedValueOnce({}),
+        },
+    };
+    prisma.$transaction.mockImplementationOnce((fn) => fn(okTx));
     await request(app).get('/api/shifts/pending').set('Authorization', admin).expect(200, []);
-    await request(app).post('/api/shifts/approve').set('Authorization', admin).send({ shiftId: 7 })
-        .expect(200, { shiftId: 7, status: 'CLOSED' });
+    const approved = await request(app).post('/api/shifts/approve').set('Authorization', admin).send({ shiftId: 7 })
+        .expect(200);
+    expect(approved.body).toMatchObject({ shiftId: 7, status: 'CLOSED', approvedBy: 14 });
 });
 
 test('shift approval requires authentication and a valid shift ID', async () => {
     await request(app).post('/api/shifts/approve').send({ shiftId: 7 }).expect(401);
     await request(app).post('/api/shifts/approve')
         .set('Authorization', authorization('MANAGER')).send({ shiftId: 0 }).expect(400);
-    expect(prisma.shift.updateMany).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
 });
 
-test.each([[null, 404], [{ id: 7 }, 409]])('approval handles a failed transition when the shift lookup returns %p',
+test.each([[null, 404], [{ id: 7, cashierId: 3, status: 'CLOSED' }, 409]])('approval handles invalid state when shift lookup returns %p',
     async (existing, expectedStatus) => {
-        prisma.shift.updateMany.mockResolvedValueOnce({ count: 0 });
-        prisma.shift.findUnique.mockResolvedValueOnce(existing);
+        const tx = {
+            shift: {
+                findUnique: jest.fn().mockResolvedValueOnce(existing),
+                update: jest.fn(),
+            },
+        };
+        prisma.$transaction.mockImplementationOnce((fn) => fn(tx));
         await request(app).post('/api/shifts/approve')
             .set('Authorization', authorization('MANAGER')).send({ shiftId: 7 }).expect(expectedStatus);
     });

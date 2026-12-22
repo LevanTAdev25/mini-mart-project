@@ -1,6 +1,6 @@
 # Tài liệu các API mới & thay đổi cho Frontend
 
-Tài liệu tổng hợp **17 API mới** và **các thay đổi trên API cũ** kể từ commit `origin/master` (`2afbf97` — *"Thêm api xuất hóa đơn"*).
+Tài liệu tổng hợp **22 API mới** và **các thay đổi trên API cũ** kể từ commit `origin/master` (`2afbf97` — *"Thêm api xuất hóa đơn"*).
 
 - **Swagger UI:** `http://localhost:3000/api-docs/`
 - **OpenAPI JSON:** `http://localhost:3000/api-docs.json`
@@ -9,7 +9,7 @@ Tài liệu tổng hợp **17 API mới** và **các thay đổi trên API cũ**
 
 ---
 
-## 1. Bảng tổng hợp 17 API mới
+## 1. Bảng tổng hợp 22 API mới
 
 | # | Method & Path | Quyền | Thành công | Mô tả |
 |---|---|---|---|---|
@@ -30,6 +30,11 @@ Tài liệu tổng hợp **17 API mới** và **các thay đổi trên API cũ**
 | 15 | `GET /api/reports/sales/export` | `ADMIN`, `MANAGER` | `200` | Xuất báo cáo doanh thu ra file Excel `.xlsx` |
 | 16 | `GET /api/reports/top-products` | `ADMIN`, `MANAGER` | `200` | Top sản phẩm bán chạy theo doanh thu / SL |
 | 17 | `GET /api/reports/inventory-valuation` | `ADMIN`, `MANAGER` | `200` | Tổng giá trị tồn kho theo giá nhập |
+| 18 | `POST /api/payments/vietqr` | `CASHIER`, `MANAGER` | `201` | Tạo đơn chờ `PENDING_PAYMENT`, trừ kho FEFO & sinh URL VietQR |
+| 19 | `GET /api/payments/vietqr/:orderId/status` | `CASHIER` (đơn mình), `MANAGER`, `ADMIN` | `200` | Kiểm tra trạng thái thanh toán VietQR |
+| 20 | `POST /api/payments/vietqr/:orderId/cancel` | `CASHIER` (đơn mình), `MANAGER`, `ADMIN` | `200` | Hủy đơn chờ & hoàn kho FEFO |
+| 21 | `POST /api/payments/vietqr/:orderId/confirm` | `MANAGER`, `ADMIN` | `200` | Xác nhận thủ công dự phòng khi webhook chậm |
+| 22 | `POST /api/payments/vietqr/webhook` | SePay (`Apikey`) | `200` | Webhook SePay tự động xác nhận tiền vào |
 
 ---
 
@@ -46,22 +51,18 @@ Tài liệu tổng hợp **17 API mới** và **các thay đổi trên API cũ**
        "refreshToken": "chuoi_ngau_nhien_moi..."
      }
      ```
-2. **Rate limit trên `/api/auth/login` và `/api/auth/refresh`:**
-   - `/login`: tối đa **10 request / 15 phút**.
-   - `/refresh`: tối đa **30 request / 15 phút**.
-   - Vượt ngưỡng sẽ trả **`429 Too Many Requests`** kèm `{ "message": "..." }`.
-3. **`POST /api/pos/checkout`:**
+2. **`POST /api/pos/checkout`:**
    - Thêm field tùy chọn **`discountAmount`** (number, `>= 0`, mặc định `0`, không được lớn hơn tổng tiền hàng `subtotal`). Tổng tiền `total = subtotal - discountAmount`; tổng `payments[].amount` phải bằng `total`.
    - Khi `unit_id` không tồn tại hoặc sản phẩm ngừng bán, mã lỗi đổi từ `400` → **`404`**.
-4. **Nhóm API `/api/products` & `/api/products/barcode/:barcode`:**
+3. **Nhóm API `/api/products` & `/api/products/barcode/:barcode`:**
    - Bổ sung field **`min_stock_threshold`** (integer `>= 0`, mặc định `0`) trong `POST /api/products`, `PATCH /api/products/:productId`, và response của `GET /api/products`, `GET /api/products/barcode/:barcode`.
    - *(Ghi chú kỹ thuật: metadata sản phẩm được cache Redis 10 phút, còn `available_base_qty` luôn lấy trực tiếp từ Postgres nên tồn kho luôn chính xác tức thì.)*
-5. **Thay đổi phân quyền (RBAC):**
+4. **Thay đổi phân quyền (RBAC):**
    - **`/api/shifts/*`**: mở toàn quyền cho **`ADMIN`** (trước chỉ `CASHIER`, `MANAGER`). `GET /pending` và `POST /approve` cho phép `MANAGER` và `ADMIN`.
    - **`/api/reports/*`**: mở toàn quyền cho **`MANAGER`** (trước chỉ `ADMIN`).
    - `POST /api/shifts/close` & `GET /api/shifts/current`: chỉ tính doanh thu tiền mặt từ đơn `COMPLETED` (bỏ qua đơn `REFUNDED`).
    - `GET /api/reports/sales`: chỉ nhận **cặp `from` + `to`** *hoặc* **`shiftId`** (không truyền trộn `from` lẻ với `shiftId`).
-6. **Hành vi HTTP chung:**
+5. **Hành vi HTTP chung:**
    - Gọi sai HTTP method vào một path hợp lệ (VD `PUT /api/products`) trả **`405 Method Not Allowed`** kèm header `Allow`.
    - Chuỗi chứa ký tự NUL (`\u0000`) bị từ chối với **`400`**.
 
@@ -437,12 +438,66 @@ Tổng giá trị tồn kho bán được theo giá nhập của từng lô (`AC
 
 ---
 
+### 3.8. Thanh toán VietQR (`/api/payments/vietqr`)
+
+Dùng **VietQR Quick Link (`img.vietqr.io`)** + **Webhook SePay**. `POST /api/pos/checkout` cũ vẫn giữ nguyên cho luồng tiền mặt / cũ. Khi có đơn `PENDING_PAYMENT` trong ca, `POST /api/shifts/close` sẽ trả `409`.
+
+#### `POST /api/payments/vietqr` (`CASHIER`, `MANAGER`)
+Hỗ trợ header `Idempotency-Key`. `payments` chỉ nhận `CASH`/`BANK`, đúng **1** dòng `BANK` là số nguyên dương VND. Trừ kho FEFO ngay và tạo đơn `PENDING_PAYMENT`.
+
+- **Body:** giống `/api/pos/checkout` (`shiftId`, `items`, `payments`, `discountAmount` tùy chọn).
+- **Response `201`:**
+  ```json
+  {
+    "orderId": "42",
+    "orderCode": "ORD539e1c9b9cb4d15dbe7bde04",
+    "status": "PENDING_PAYMENT",
+    "total": 20000,
+    "bankAmount": 20000,
+    "paymentCode": "MM4A7F9B2C1D",
+    "qrUrl": "https://img.vietqr.io/image/VCB-0123456789-compact2.png?amount=20000&addInfo=MM4A7F9B2C1D&accountName=MINI%20MART",
+    "bankInfo": { "bankId": "VCB", "accountNo": "0123456789", "accountName": "MINI MART", "template": "compact2" },
+    "expiresAt": "2026-12-21T09:45:00.000Z"
+  }
+  ```
+- **Lỗi:** `400`, `401`, `403`, `404`, `409`, `503` (chưa cấu hình `VIETQR_BANK_ID`/`VIETQR_ACCOUNT_NO`).
+
+#### `GET /api/payments/vietqr/:orderId/status` (`CASHIER` đơn mình, `MANAGER`, `ADMIN`)
+FE gọi định kỳ (poll) để biết đơn đã chuyển sang `COMPLETED` / `CANCELLED` hay quá hạn (`isExpired`).
+
+- **Response `200`:** `{ orderId, orderCode, status, paymentStatus, total, bankAmount, paymentCode, qrUrl, expiresAt, paidAt, providerTxId, isExpired }`
+- **Lỗi:** `400`, `401`, `403`, `404`.
+
+#### `POST /api/payments/vietqr/:orderId/cancel` (`CASHIER` đơn mình, `MANAGER`, `ADMIN`)
+Hủy đơn `PENDING_PAYMENT`, hoàn kho FEFO (`ORDER_CANCEL`), đổi sang `CANCELLED`. Đơn quá hạn cũng được BullMQ worker tự hủy mỗi phút.
+
+- **Body (tùy chọn):** `{ "note": "Khách đổi ý" }`
+- **Response `200`:** `{ "orderId": "42", "status": "CANCELLED", "restoredMovements": 1 }`
+- **Lỗi:** `400`, `401`, `403`, `404`, `409`.
+
+#### `POST /api/payments/vietqr/:orderId/confirm` (`MANAGER`, `ADMIN`)
+Xác nhận thủ công dự phòng khi webhook SePay chậm/mất kết nối.
+
+- **Body (tùy chọn):** `{ "referenceCode": "FT123456" }`
+- **Response `200`:** `{ orderId, orderCode, status: "COMPLETED", paidAt, providerTxId }`
+- **Lỗi:** `400`, `401`, `403`, `404`, `409`.
+
+#### `POST /api/payments/vietqr/webhook` *(SePay — không dùng JWT)*
+Xác thực bằng header `Authorization: Apikey <VIETQR_WEBHOOK_SECRET>`.
+
+- **Body (chuẩn SePay):** `{ "id": 92704, "transferType": "in", "transferAmount": 20000, "content": "CHUYEN KHOAN MM4A7F9B2C1D", "accountNumber": "0123456789" }`
+- **Response `200`:** `{ "success": true, "orderId": "42", "orderCode": "...", "status": "COMPLETED", "paidAt": "...", "providerTxId": "sepay:92704" }` (hoặc `{ "success": true, "ignored": true, "reason": "..." }`).
+- **Lỗi:** `400`, `401`, `503`.
+
+---
+
 ## 4. Checklist nhanh cho Frontend
 
-- [ ] **Auth interceptor:** cập nhật lưu đè cả `accessToken` và `refreshToken` mới khi gọi `POST /api/auth/refresh`; xử lý lỗi `429` cho `/login` và `/refresh`; gọi `POST /api/auth/logout` khi đăng xuất và thêm nút "Đăng xuất mọi thiết bị" (`POST /api/auth/logout-all`).
+- [ ] **Auth interceptor:** cập nhật lưu đè cả `accessToken` và `refreshToken` mới khi gọi `POST /api/auth/refresh`; gọi `POST /api/auth/logout` khi đăng xuất và thêm nút "Đăng xuất mọi thiết bị" (`POST /api/auth/logout-all`).
 - [ ] **Tài khoản cá nhân:** màn hình hồ sơ (`GET /api/auth/me`) và đổi mật khẩu (`POST /api/auth/change-password`).
 - [ ] **Quản lý nhân viên (`ADMIN`):** danh sách/lọc (`GET /api/users`), sửa/khóa/đổi vai trò (`PATCH /api/users/:id`), đặt lại mật khẩu (`PATCH /api/users/:id/reset-password`).
 - [ ] **Sản phẩm & POS:** thêm input `min_stock_threshold`, nút thêm đơn vị bán mới (`POST /api/products/:productId/units`), ô giảm giá `discountAmount` ở màn hình thanh toán, xử lý `404` khi `unit_id` không tồn tại.
 - [ ] **Quản lý kho (`ADMIN`/`MANAGER`):** tab danh sách lô & lọc sắp hết hạn (`GET /api/inventory/batches`), cảnh báo sắp hết hàng (`GET /api/inventory/low-stock`), form kiểm kê/báo hỏng/hủy hết hạn (`POST /api/inventory/adjust`), lịch sử kho (`GET /api/inventory/movements`).
 - [ ] **Hóa đơn:** nút hoàn trả toàn đơn cho `MANAGER`/`ADMIN` (`POST /api/orders/:id/return`), hiển thị badge `REFUNDED`.
 - [ ] **Báo cáo (`ADMIN`/`MANAGER`):** mở menu báo cáo cho `MANAGER`, thêm nút tải Excel (`GET /api/reports/sales/export`), biểu đồ top sản phẩm (`GET /api/reports/top-products`), thẻ tổng giá trị tồn kho (`GET /api/reports/inventory-valuation`).
+- [ ] **Thanh toán VietQR:** màn hình hiển thị ảnh `qrUrl`, đếm ngược `expiresAt`, poll `GET /api/payments/vietqr/:orderId/status`, nút hủy (`POST /cancel`), nút xác nhận thủ công cho `MANAGER`/`ADMIN` (`POST /confirm`), và xử lý `409` khi đóng ca còn đơn `PENDING_PAYMENT`.

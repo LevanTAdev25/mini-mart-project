@@ -3,12 +3,12 @@
   "method": "GET",
   "path_template": "/api/reports/sales",
   "fingerprint": "5e77c10d",
-  "case_id": "9tBQoS",
-  "code_sample": "curl -X GET -H 'Authorization: [Filtered]' 'http://127.0.0.1:3099/api/reports/sales?from=2026-12-01&shiftId=3&groupBy=day'",
+  "case_id": "E8ca1v",
+  "code_sample": "curl -X GET -H 'Authorization: [Filtered]' 'http://127.0.0.1:3099/api/reports/sales?from=2026-12-01&shiftId=32&groupBy=day'",
   "sequence": [
     {
       "method": "GET",
-      "url": "http://127.0.0.1:3099/api/reports/sales?from=2026-12-01&shiftId=3&groupBy=day",
+      "url": "http://127.0.0.1:3099/api/reports/sales?from=2026-12-01&shiftId=32&groupBy=day",
       "url_template": "http://127.0.0.1:3099/api/reports/sales",
       "headers": {
         "User-Agent": "schemathesis/4.36.4",
@@ -16,7 +16,7 @@
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "9tBQoS"
+        "X-Schemathesis-TestCaseId": "E8ca1v"
       },
       "response": {
         "status_code": 400,
@@ -37,7 +37,7 @@
           "content-type": "application/json; charset=utf-8",
           "content-length": "53",
           "etag": "W/\"35-+h+ao4ou+Hh9TY6Y0UapOQWt93o\"",
-          "date": "Sun, 20 Dec 2026 16:09:10 GMT",
+          "date": "Tue, 22 Dec 2026 14:18:00 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
@@ -53,7 +53,7 @@
       ],
       "meta": {
         "generation": {
-          "time": 6.699992809444666e-06,
+          "time": 3.8300000596791506e-05,
           "mode": "positive"
         },
         "components": {
@@ -94,7 +94,7 @@
           },
           "QUERY": {
             "from": "2026-12-01",
-            "shiftId": 3,
+            "shiftId": 32,
             "groupBy": "day"
           }
         }
@@ -103,7 +103,7 @@
       "path_parameters": {},
       "query": {
         "from": "2026-12-01",
-        "shiftId": "3",
+        "shiftId": "32",
         "groupBy": "day"
       },
       "case_headers": {
@@ -121,6 +121,8 @@
     }
   ],
   "aliases": [
-    "6qfhaE"
+    "6qfhaE",
+    "9tBQoS",
+    "gMinD2"
   ]
 }

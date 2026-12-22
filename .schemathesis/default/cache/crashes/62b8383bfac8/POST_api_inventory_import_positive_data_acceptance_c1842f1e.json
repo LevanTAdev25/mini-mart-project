@@ -3,8 +3,8 @@
   "method": "POST",
   "path_template": "/api/inventory/import",
   "fingerprint": "c1842f1e",
-  "case_id": "QSxGcg",
-  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"batchCode\": \"LO-001\", \"importPrice\": 0.0, \"productId\": 3, \"qty\": 3, \"expDate\": \"0009-01-01\", \"mfgDate\": \"2000-01-01\"}' http://127.0.0.1:3099/api/inventory/import",
+  "case_id": "VbLelW",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"productId\": 1, \"batchCode\": \"LO-001\", \"importPrice\": 8000, \"qty\": 10, \"expDate\": \"2000-01-01\"}' http://127.0.0.1:3099/api/inventory/import",
   "sequence": [
     {
       "method": "POST",
@@ -16,9 +16,9 @@
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "QSxGcg",
+        "X-Schemathesis-TestCaseId": "VbLelW",
         "Content-Type": "application/json",
-        "Content-Length": "119"
+        "Content-Length": "96"
       },
       "response": {
         "status_code": 400,
@@ -37,13 +37,13 @@
           "x-xss-protection": "0",
           "access-control-allow-origin": "*",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "58",
-          "etag": "W/\"3a-71A0q/pJNXjOOuoR290TvupaEXU\"",
-          "date": "Sun, 20 Dec 2026 16:09:32 GMT",
+          "content-length": "86",
+          "etag": "W/\"56-ae3iLGwkgEzp4a+GmNzNmU2PNMs\"",
+          "date": "Tue, 22 Dec 2026 14:18:03 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
-        "body": "{\"message\":\"Th\u00f4ng tin l\u00f4 nh\u1eadp kho kh\u00f4ng h\u1ee3p l\u1ec7.\"}"
+        "body": "{\"message\":\"H\u1ea1n s\u1eed d\u1ee5ng c\u1ee7a l\u00f4 nh\u1eadp ph\u1ea3i l\u1edbn h\u01a1n ng\u00e0y hi\u1ec7n t\u1ea1i.\"}"
       },
       "link": null,
       "checks": [
@@ -55,63 +55,34 @@
       ],
       "meta": {
         "generation": {
-          "time": 0.0026123999850824475,
+          "time": 0.00032210000790655613,
           "mode": "positive"
         },
         "components": {
+          "HEADER": "positive",
           "BODY": "positive"
         },
         "phase": {
-          "name": "fuzzing",
+          "name": "coverage",
           "data": {
-            "type": "FuzzingPhaseData",
-            "description": "Positive test case",
+            "type": "CoveragePhaseData",
+            "description": "Object with valid 'expDate' value: Valid string",
             "location": null,
-            "parameter": null,
-            "parameter_location": null,
-            "mutations": []
+            "parameter": "application/json",
+            "parameter_location": "BODY",
+            "scenario": "valid_object"
           }
         },
         "pool_draws": [],
         "pool_misses": [],
-        "semantic_draws": [
-          {
-            "path": [
-              "productId"
-            ],
-            "type_token": "integer",
-            "format_token": "int32",
-            "pattern_hash": null,
-            "normalized_name": "productid",
-            "value": 3,
-            "source_operation": "POST /api/shifts/open"
-          },
-          {
-            "path": [
-              "batchCode"
-            ],
-            "type_token": "string",
-            "format_token": null,
-            "pattern_hash": "34f6f1c96ac0fa62",
-            "normalized_name": "batchcode",
-            "value": "LO-001",
-            "source_operation": "GET /api/inventory/batches"
-          },
-          {
-            "path": [
-              "qty"
-            ],
-            "type_token": "integer",
-            "format_token": "int32",
-            "pattern_hash": null,
-            "normalized_name": "qty",
-            "value": 3,
-            "source_operation": "POST /api/shifts/open"
-          }
-        ],
+        "semantic_draws": [],
         "dictionary_draws": [],
         "constants_draws": [],
-        "raw_containers": {}
+        "raw_containers": {
+          "HEADER": {
+            "Authorization": "[Filtered]"
+          }
+        }
       },
       "path": "/api/inventory/import",
       "path_parameters": {},
@@ -123,12 +94,11 @@
       "case_body": {
         "encoding": "json",
         "value": {
+          "productId": 1,
           "batchCode": "LO-001",
-          "importPrice": 0.0,
-          "productId": 3,
-          "qty": 3,
-          "expDate": "0009-01-01",
-          "mfgDate": "2000-01-01"
+          "importPrice": 8000,
+          "qty": 10,
+          "expDate": "2000-01-01"
         }
       },
       "media_type": "application/json",
@@ -139,6 +109,8 @@
     }
   ],
   "aliases": [
-    "Qj97wu"
+    "Qj97wu",
+    "QSxGcg",
+    "pAkoUt"
   ]
 }

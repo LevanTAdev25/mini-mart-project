@@ -40,6 +40,7 @@ app.use('/api/users', require('./modules/users/user.routes'));
 app.use('/api/products', require('./modules/products/product.routes'));
 app.use('/api/inventory', require('./modules/inventory/inventory.routes'));
 app.use('/api/pos', require('./modules/pos/pos.routes'));
+app.use('/api/payments', require('./modules/payments/payment.routes'));
 app.use('/api/orders', require('./modules/orders/order.routes'));
 app.use('/api/shifts', require('./modules/shift/shift.routes'));
 app.use('/api/reports', require('./modules/reports/report.routes'));

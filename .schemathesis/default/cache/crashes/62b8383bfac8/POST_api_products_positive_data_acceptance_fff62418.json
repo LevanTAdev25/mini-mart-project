@@ -1,24 +1,24 @@
 {
-  "operation": "PATCH /api/users/{id}/reset-password",
-  "method": "PATCH",
-  "path_template": "/api/users/{id}/reset-password",
-  "fingerprint": "f48eff3e",
-  "case_id": "ESHWex",
-  "code_sample": "curl -X PATCH -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"newPassword\": \"[Filtered]\"}' http://127.0.0.1:3099/api/users/1/reset-password",
+  "operation": "POST /api/products",
+  "method": "POST",
+  "path_template": "/api/products",
+  "fingerprint": "fff62418",
+  "case_id": "HCufQO",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"sku\": \"NUOC500\", \"name\": \"Bottled water\", \"base_unit\": \"bottle\", \"units\": [{\"unit_name\": \"0\", \"conversion_rate\": 2147483646, \"barcode\": \"0\", \"price\": 0.0}]}' http://127.0.0.1:3099/api/products",
   "sequence": [
     {
-      "method": "PATCH",
-      "url": "http://127.0.0.1:3099/api/users/1/reset-password",
-      "url_template": "http://127.0.0.1:3099/api/users/{id}/reset-password",
+      "method": "POST",
+      "url": "http://127.0.0.1:3099/api/products",
+      "url_template": "http://127.0.0.1:3099/api/products",
       "headers": {
         "User-Agent": "schemathesis/4.36.4",
         "Accept-Encoding": "gzip, deflate",
         "Accept": "*/*",
         "Connection": "keep-alive",
         "Authorization": "[Filtered]",
-        "X-Schemathesis-TestCaseId": "ESHWex",
+        "X-Schemathesis-TestCaseId": "HCufQO",
         "Content-Type": "application/json",
-        "Content-Length": "189"
+        "Content-Length": "158"
       },
       "response": {
         "status_code": 400,
@@ -37,13 +37,13 @@
           "x-xss-protection": "0",
           "access-control-allow-origin": "*",
           "content-type": "application/json; charset=utf-8",
-          "content-length": "69",
-          "etag": "W/\"45-xIz2rQVIGDTLLXPjbYtJy49hVEk\"",
-          "date": "Sun, 20 Dec 2026 16:09:31 GMT",
+          "content-length": "56",
+          "etag": "W/\"38-9vqp6nrtN1l2DLApXhkX06WwqFo\"",
+          "date": "Tue, 22 Dec 2026 14:17:50 GMT",
           "connection": "keep-alive",
           "keep-alive": "timeout=5"
         },
-        "body": "{\"message\":\"Th\u00f4ng tin \u0111\u1eb7t l\u1ea1i m\u1eadt kh\u1ea9u kh\u00f4ng h\u1ee3p l\u1ec7.\"}"
+        "body": "{\"message\":\"Th\u00f4ng tin s\u1ea3n ph\u1ea9m kh\u00f4ng h\u1ee3p l\u1ec7.\"}"
       },
       "link": null,
       "checks": [
@@ -55,22 +55,22 @@
       ],
       "meta": {
         "generation": {
-          "time": 0.0025375999975949526,
+          "time": 4.1599967516958714e-05,
           "mode": "positive"
         },
         "components": {
-          "PATH": "positive",
+          "HEADER": "positive",
           "BODY": "positive"
         },
         "phase": {
-          "name": "fuzzing",
+          "name": "coverage",
           "data": {
-            "type": "FuzzingPhaseData",
-            "description": "Positive test case",
+            "type": "CoveragePhaseData",
+            "description": "Object with valid 'units' value: Single-item array: Object with valid 'conversion_rate' value: Near-boundary number",
             "location": null,
-            "parameter": null,
-            "parameter_location": null,
-            "mutations": []
+            "parameter": "application/json",
+            "parameter_location": "BODY",
+            "scenario": "valid_object"
           }
         },
         "pool_draws": [],
@@ -78,12 +78,14 @@
         "semantic_draws": [],
         "dictionary_draws": [],
         "constants_draws": [],
-        "raw_containers": {}
+        "raw_containers": {
+          "HEADER": {
+            "Authorization": "[Filtered]"
+          }
+        }
       },
-      "path": "/api/users/{id}/reset-password",
-      "path_parameters": {
-        "id": 1
-      },
+      "path": "/api/products",
+      "path_parameters": {},
       "query": {},
       "case_headers": {
         "Authorization": "[Filtered]"
@@ -92,17 +94,27 @@
       "case_body": {
         "encoding": "json",
         "value": {
-          "newPassword": "[Filtered]"
+          "sku": "NUOC500",
+          "name": "Bottled water",
+          "base_unit": "bottle",
+          "units": [
+            {
+              "unit_name": "0",
+              "conversion_rate": 2147483646,
+              "barcode": "0",
+              "price": 0.0
+            }
+          ]
         }
       },
       "media_type": "application/json",
       "parent_index": null,
       "auth_identity": null,
-      "operation": "PATCH /api/users/{id}/reset-password",
+      "operation": "POST /api/products",
       "sent_by_check": false
     }
   ],
   "aliases": [
-    "b56P2C"
+    "LDZ4xg"
   ]
 }

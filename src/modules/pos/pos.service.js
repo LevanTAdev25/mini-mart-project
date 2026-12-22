@@ -4,15 +4,42 @@ const { bumpCache } = require('../../config/cache');
 const { allocateFEFO } = require('../../utils/fefo');
 const { fromCents, maxCents, toCents, toMoney } = require('../../utils/money');
 
-async function checkout({ cashierId, shiftId, items, payments, discountAmount = 0, idempotencyKey }) {
+function getCashierMaxDiscountPercent() {
+    const raw = process.env.CASHIER_MAX_DISCOUNT_PERCENT;
+    if (raw === undefined || raw === '') return 0;
+    const pct = Number.parseInt(raw, 10);
+    return Number.isInteger(pct) && pct >= 0 && pct <= 100 ? pct : 0;
+}
+
+async function executeCheckout({
+    cashierId,
+    actorRole = 'CASHIER',
+    shiftId,
+    items,
+    payments = [],
+    discountAmount = 0,
+    discountReason = null,
+    idempotencyKey,
+    vietqr = null,
+}) {
     const discountCents = toCents(discountAmount);
+    const trimmedReason = discountCents > 0 ? (discountReason ? discountReason.trim() : '') : null;
     let created = false;
     const result = await prisma.$transaction(async (tx) => {
         let fingerprint = null;
         if (idempotencyKey) {
-            const fpPayload = discountCents > 0
-                ? { shiftId, items, payments, discountAmount }
-                : { shiftId, items, payments };
+            const fpPayload = vietqr
+                ? {
+                    mode: 'VIETQR',
+                    shiftId,
+                    items,
+                    payments,
+                    discountAmount,
+                    ...(discountCents > 0 ? { discountReason: trimmedReason } : {}),
+                }
+                : (discountCents > 0
+                    ? { shiftId, items, payments, discountAmount, discountReason: trimmedReason }
+                    : { shiftId, items, payments });
             fingerprint = createHash('sha256')
                 .update(JSON.stringify(fpPayload))
                 .digest('hex');
@@ -21,11 +48,36 @@ async function checkout({ cashierId, shiftId, items, payments, discountAmount = 
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(${cashierId}::int, hashtext(${idempotencyKey}))`;
             const order = await tx.order.findFirst({
                 where: { cashierId, idempotencyKey },
-                select: { id: true, orderCode: true, total: true, checkoutFingerprint: true },
+                select: vietqr
+                    ? {
+                        id: true,
+                        orderCode: true,
+                        status: true,
+                        total: true,
+                        checkoutFingerprint: true,
+                        payments: {
+                            where: { method: 'BANK' },
+                            select: { amount: true, paymentCode: true, expiresAt: true },
+                            take: 1,
+                        },
+                    }
+                    : { id: true, orderCode: true, total: true, checkoutFingerprint: true },
             });
             if (order) {
                 if (order.checkoutFingerprint !== fingerprint) {
                     throw Object.assign(new Error('Idempotency-Key đã được dùng cho dữ liệu thanh toán khác.'), { status: 409 });
+                }
+                if (vietqr) {
+                    const bankPayment = order.payments?.[0];
+                    return {
+                        orderId: String(order.id),
+                        orderCode: order.orderCode,
+                        status: order.status,
+                        total: Number(order.total),
+                        bankAmount: Number(bankPayment.amount),
+                        paymentCode: bankPayment.paymentCode,
+                        expiresAt: bankPayment.expiresAt,
+                    };
                 }
                 return { orderId: String(order.id), orderCode: order.orderCode, total: Number(order.total) };
             }
@@ -69,9 +121,24 @@ async function checkout({ cashierId, shiftId, items, payments, discountAmount = 
         if (discountCents > subtotalCents) {
             throw Object.assign(new Error('Số tiền giảm giá không được lớn hơn tổng tiền hàng.'), { status: 400 });
         }
+        if (discountCents > 0) {
+            if (actorRole === 'CASHIER') {
+                const maxPct = getCashierMaxDiscountPercent();
+                if (BigInt(discountCents) * 100n > BigInt(subtotalCents) * BigInt(maxPct)) {
+                    throw Object.assign(new Error('Thu ngân không được giảm giá vượt mức cho phép.'), { status: 403 });
+                }
+            }
+            if (!trimmedReason) {
+                throw Object.assign(new Error('Vui lòng nhập lý do giảm giá.'), { status: 400 });
+            }
+        }
         const totalCents = subtotalCents - discountCents;
         const paymentCents = payments.reduce((sum, payment) => sum + toCents(payment.amount), 0);
-        if (paymentCents !== totalCents) {
+        if (totalCents === 0) {
+            if (payments.length > 0) {
+                throw Object.assign(new Error('Đơn hàng 0 đồng không cần khoản thanh toán.'), { status: 400 });
+            }
+        } else if (payments.length === 0 || paymentCents !== totalCents) {
             throw Object.assign(new Error('Tổng số tiền thanh toán phải bằng tổng tiền đơn hàng.'), { status: 400 });
         }
 
@@ -82,7 +149,7 @@ async function checkout({ cashierId, shiftId, items, payments, discountAmount = 
             FROM inventory_batches
             WHERE product_id = ANY(${productIds}::int[])
               AND remaining_qty > 0 AND status = 'ACTIVE'
-              AND (expiry_date IS NULL OR expiry_date > CURRENT_DATE)
+              AND (expiry_date IS NULL OR expiry_date > (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)
             ORDER BY product_id, expiry_date ASC NULLS LAST, id
             FOR UPDATE
         `;
@@ -105,33 +172,47 @@ async function checkout({ cashierId, shiftId, items, payments, discountAmount = 
 
         const total = fromCents(totalCents);
         const orderCode = 'ORD' + randomBytes(12).toString('hex');
-        const order = await tx.order.create({
-            data: {
-                orderCode,
-                cashierId,
-                shiftId,
-                subtotal: toMoney(fromCents(subtotalCents)),
-                discountTotal: toMoney(fromCents(discountCents)),
-                total: toMoney(total),
-                idempotencyKey: idempotencyKey ?? null,
-                checkoutFingerprint: fingerprint,
-                items: {
-                    create: lines.map(({ unit, qty, baseQty, lineCents }) => ({
-                        productId: unit.productId,
-                        unitId: unit.id,
-                        qty,
-                        unitPrice: unit.price,
-                        baseQty,
-                        lineTotal: toMoney(fromCents(lineCents)),
-                    })),
-                },
-                payments: {
-                    create: payments.map(({ method, amount }) => ({
+        const bankPayment = vietqr ? payments.find((p) => p.method === 'BANK') : null;
+        const orderData = {
+            orderCode,
+            cashierId,
+            shiftId,
+            subtotal: toMoney(fromCents(subtotalCents)),
+            discountTotal: toMoney(fromCents(discountCents)),
+            discountReason: trimmedReason,
+            total: toMoney(total),
+            idempotencyKey: idempotencyKey ?? null,
+            checkoutFingerprint: fingerprint,
+            items: {
+                create: lines.map(({ unit, qty, baseQty, lineCents }) => ({
+                    productId: unit.productId,
+                    unitId: unit.id,
+                    qty,
+                    unitPrice: unit.price,
+                    baseQty,
+                    lineTotal: toMoney(fromCents(lineCents)),
+                })),
+            },
+            payments: {
+                create: payments.map(({ method, amount }) => (vietqr
+                    ? {
+                        method,
+                        amount: toMoney(amount),
+                        status: 'PENDING',
+                        ...(method === 'BANK'
+                            ? { paymentCode: vietqr.paymentCode, expiresAt: vietqr.expiresAt }
+                            : {}),
+                    }
+                    : {
                         method,
                         amount: toMoney(amount),
                     })),
-                },
             },
+        };
+        if (vietqr) orderData.status = 'PENDING_PAYMENT';
+
+        const order = await tx.order.create({
+            data: orderData,
             select: { id: true },
         });
         created = true;
@@ -157,10 +238,32 @@ async function checkout({ cashierId, shiftId, items, payments, discountAmount = 
             })),
         });
 
+        if (vietqr) {
+            return {
+                orderId: String(order.id),
+                orderCode,
+                status: 'PENDING_PAYMENT',
+                total,
+                bankAmount: fromCents(toCents(bankPayment.amount)),
+                paymentCode: vietqr.paymentCode,
+                expiresAt: vietqr.expiresAt,
+            };
+        }
         return { orderId: String(order.id), orderCode, total };
     });
-    if (created) await bumpCache('inventory', 'reports');
+    if (created) {
+        if (vietqr) await bumpCache('inventory');
+        else await bumpCache('inventory', 'reports');
+    }
     return result;
 }
 
-module.exports = { checkout };
+function checkout(params) {
+    return executeCheckout({ ...params, vietqr: null });
+}
+
+function checkoutPendingVietQR({ paymentCode, expiresAt, ...params }) {
+    return executeCheckout({ ...params, vietqr: { paymentCode, expiresAt } });
+}
+
+module.exports = { checkout, checkoutPendingVietQR };

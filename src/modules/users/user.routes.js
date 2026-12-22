@@ -34,9 +34,9 @@ const resetPasswordInput = z.strictObject({
     newPassword: passwordRule,
 });
 
-router.use(auth, authorize('ADMIN'));
+router.use(auth);
 
-router.get('/', async (req, res) => {
+router.get('/', authorize('ADMIN', 'MANAGER'), async (req, res) => {
     const input = listQuery.safeParse(req.query);
     if (!input.success) return res.status(400).json({ message: 'Bộ lọc danh sách tài khoản không hợp lệ.' });
 
@@ -49,14 +49,14 @@ router.get('/', async (req, res) => {
     }));
 });
 
-router.post('/', async (req, res) => {
+router.post('/', authorize('ADMIN'), async (req, res) => {
     const input = employeeInput.safeParse(req.body);
     if (!input.success) return res.status(400).json({ message: 'Thông tin tài khoản nhân viên không hợp lệ.' });
 
     res.status(201).json(await createEmployee(input.data));
 });
 
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', authorize('ADMIN'), async (req, res) => {
     const targetId = idParam.safeParse(req.params.id);
     const input = updateInput.safeParse(req.body);
     if (!targetId.success || !input.success) {
@@ -66,7 +66,7 @@ router.patch('/:id', async (req, res) => {
     res.json(await updateEmployee(req.user.id, targetId.data, input.data));
 });
 
-router.patch('/:id/reset-password', async (req, res) => {
+router.patch('/:id/reset-password', authorize('ADMIN'), async (req, res) => {
     const targetId = idParam.safeParse(req.params.id);
     const input = resetPasswordInput.safeParse(req.body);
     if (!targetId.success || !input.success) {

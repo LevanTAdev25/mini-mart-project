@@ -5,4 +5,5 @@ const connection = {
 };
 const expiryQueue = new Queue('expiry', { connection });
 const tokenCleanupQueue = new Queue('refresh-token-cleanup', { connection });
-module.exports = { expiryQueue, tokenCleanupQueue, connection };
+const vietqrExpiryQueue = new Queue('vietqr-expiry', { connection });
+module.exports = { expiryQueue, tokenCleanupQueue, vietqrExpiryQueue, connection };
